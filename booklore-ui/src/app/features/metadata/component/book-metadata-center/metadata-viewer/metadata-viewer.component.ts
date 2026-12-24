@@ -28,6 +28,9 @@ import {Image} from 'primeng/image';
 import {BookDialogHelperService} from '../../../../book/components/book-browser/book-dialog-helper.service';
 import {LibraryService} from '../../../../book/service/library.service';
 import {TagColor, TagComponent} from '../../../../../shared/components/tag/tag.component';
+import {DialogLauncherService, DialogSize} from '../../../../../shared/services/dialog-launcher.service';
+import {OwnershipDetailsDialogComponent, OwnershipDetailsResult} from '../../../../book/components/ownership-details-dialog/ownership-details-dialog.component';
+import {hasLoanDetails, isOverdue, OWNERSHIP_COLORS, OWNERSHIP_ICONS, OWNERSHIP_STATUSES, OwnershipChange, OwnershipStatus, parseIsoDate} from '../../../../book/model/ownership';
 import {TaskHelperService} from '../../../../settings/task-management/task-helper.service';
 import {AGE_RATING_OPTIONS, CONTENT_RATING_LABELS, fileSizeRanges, matchScoreRanges, pageCountRanges} from '../../../../book/components/book-browser/book-filter/book-filter.config';
 import {BookNavigationService} from '../../../../book/service/book-navigation.service';
@@ -1206,6 +1209,102 @@ export class MetadataViewerComponent implements OnInit, OnChanges, AfterViewChec
     label: this.t.translate(option.labelKey),
     command: () => this.updateReadStatus(option.value)
   }));
+
+  // ---- Where a physical book is: owned, lent out, borrowed, wished for, or gone ----
+
+  private dialogLauncherService = inject(DialogLauncherService);
+
+  readonly canManageOwnership$ = this.userService.userState$.pipe(
+    map(state => !!(state?.user?.permissions.canManageLibrary || state?.user?.permissions.admin))
+  );
+
+  readonly ownershipMenuItems = OWNERSHIP_STATUSES.map(status => ({
+    label: this.t.translate('ownership.status.' + status),
+    icon: OWNERSHIP_ICONS[status],
+    command: () => this.changeOwnership(status)
+  }));
+
+  ownershipText(key: string, params?: Record<string, unknown>): string {
+    return this.t.translate('ownership.' + key, params);
+  }
+
+  getOwnershipLabel(status: OwnershipStatus | null | undefined): string {
+    return status ? this.ownershipText('status.' + status) : this.ownershipText('notSet');
+  }
+
+  getOwnershipColor(status: OwnershipStatus | null | undefined): TagColor {
+    return status ? OWNERSHIP_COLORS[status] : 'gray';
+  }
+
+  hasLoan(book: Book): boolean {
+    return hasLoanDetails(book.ownershipStatus);
+  }
+
+  isLoanOverdue(book: Book): boolean {
+    return isOverdue(book);
+  }
+
+  formatLoanDate(value: string | null | undefined): string {
+    const date = parseIsoDate(value);
+    return date ? date.toLocaleDateString(undefined, {dateStyle: 'medium'}) : '';
+  }
+
+  changeOwnership(status: OwnershipStatus): void {
+    this.book$.pipe(take(1)).subscribe(book => {
+      if (!book?.id) return;
+      if (hasLoanDetails(status)) {
+        // Keep the earlier details when the status stays the same, otherwise start fresh
+        this.askLoanDetails(book, status, book.ownershipStatus === status ? book : null);
+      } else {
+        this.saveOwnership(book.id, {status});
+      }
+    });
+  }
+
+  editLoanDetails(book: Book): void {
+    if (book.ownershipStatus) {
+      this.askLoanDetails(book, book.ownershipStatus, book);
+    }
+  }
+
+  private askLoanDetails(book: Book, status: OwnershipStatus, existing: Book | null): void {
+    const ref = this.dialogLauncherService.openDialog(OwnershipDetailsDialogComponent, {
+      header: this.ownershipText(status === 'BORROWED' ? 'dialog.borrowedTitle' : 'dialog.lentTitle'),
+      styleClass: DialogSize.SM,
+      data: {
+        status,
+        bookCount: 1,
+        person: existing?.ownershipPerson,
+        since: existing?.ownershipSince,
+        dueBack: existing?.ownershipDueBack
+      }
+    });
+    ref?.onClose.pipe(take(1)).subscribe((result?: OwnershipDetailsResult) => {
+      if (result) {
+        this.saveOwnership(book.id, {status, ...result});
+      }
+    });
+  }
+
+  private saveOwnership(bookId: number, change: OwnershipChange): void {
+    this.bookService.updateOwnership([bookId], change).subscribe({
+      next: () => this.messageService.add({
+        severity: 'success',
+        summary: this.ownershipText('toast.updatedSummary'),
+        detail: this.ownershipText('toast.updatedDetail', {count: 1, status: this.getOwnershipLabel(change.status)}),
+        life: 2000
+      }),
+      error: (err) => {
+        console.error('Failed to update ownership:', err);
+        this.messageService.add({
+          severity: 'error',
+          summary: this.ownershipText('toast.failedSummary'),
+          detail: this.ownershipText('toast.failedDetail'),
+          life: 4000
+        });
+      }
+    });
+  }
 
   getStatusLabel(value: string): string {
     const option = this.readStatusOptions.find(o => o.value === value);

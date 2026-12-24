@@ -5,6 +5,7 @@ import org.booklore.exception.APIException;
 import org.booklore.mapper.BookMapper;
 import org.booklore.model.dto.Book;
 import org.booklore.model.dto.request.CreatePhysicalBookRequest;
+import org.booklore.model.enums.OwnershipStatus;
 import org.booklore.model.entity.AuthorEntity;
 import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookMetadataEntity;
@@ -53,6 +54,7 @@ public class PhysicalBookService {
                 .library(library)
                 .libraryPath(null)
                 .isPhysical(true)
+                .ownershipStatus(request.getOwnershipStatus() != null ? request.getOwnershipStatus() : OwnershipStatus.OWNED)
                 .addedOn(Instant.now())
                 .scannedOn(Instant.now())
                 .bookFiles(new ArrayList<>())
@@ -158,6 +160,9 @@ public class PhysicalBookService {
         BookEntity book = bookRepository.findById(bookId)
                 .orElseThrow(() -> ApiError.BOOK_NOT_FOUND.createException(bookId));
         book.setIsPhysical(physical);
+        if (physical && book.getOwnershipStatus() == null) {
+            book.setOwnershipStatus(OwnershipStatus.OWNED);
+        }
         bookRepository.save(book);
         log.info("Book {} physical flag set to {}", bookId, physical);
         return bookMapper.toBook(book);

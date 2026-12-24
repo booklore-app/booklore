@@ -5,10 +5,12 @@ import lombok.*;
 import org.booklore.convertor.BookRecommendationIdsListConverter;
 import org.booklore.model.dto.BookRecommendationLite;
 import org.booklore.model.enums.BookFileType;
+import org.booklore.model.enums.OwnershipStatus;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -49,6 +51,21 @@ public class BookEntity {
     @Column(name = "is_physical")
     @Builder.Default
     private Boolean isPhysical = Boolean.FALSE;
+
+    /** Where a physical book is. Shared by all users, since there is one physical copy. Null for digital books. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ownership_status", length = 20)
+    private OwnershipStatus ownershipStatus;
+
+    /** Who a lent book is with, or who a borrowed book came from. */
+    @Column(name = "ownership_person")
+    private String ownershipPerson;
+
+    @Column(name = "ownership_since")
+    private LocalDate ownershipSince;
+
+    @Column(name = "ownership_due_back")
+    private LocalDate ownershipDueBack;
 
     @Column(name = "added_on")
     private Instant addedOn;

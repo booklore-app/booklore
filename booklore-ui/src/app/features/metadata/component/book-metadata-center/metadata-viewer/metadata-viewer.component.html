@@ -462,6 +462,50 @@
               </span>
             </div>
 
+            @if (book?.isPhysical) {
+              <div class="metadata-item">
+                <span class="metadata-key">{{ ownershipText('label') }}</span>
+                <span class="metadata-value-group">
+                  <app-tag size="3xs" variant="pill" [color]="getOwnershipColor(book.ownershipStatus)">
+                    {{ getOwnershipLabel(book.ownershipStatus).toUpperCase() }}
+                  </app-tag>
+                  @if (canManageOwnership$ | async) {
+                    <i class="pi pi-pencil edit-icon"
+                       [pTooltip]="ownershipText('viewer.change')"
+                       tooltipPosition="bottom"
+                       (click)="ownershipMenu.toggle($event)"></i>
+                    <p-menu #ownershipMenu [popup]="true" [model]="ownershipMenuItems"></p-menu>
+                  }
+                </span>
+              </div>
+
+              @if (hasLoan(book)) {
+                <div class="metadata-item">
+                  <span class="metadata-key">{{ ownershipText(book.ownershipStatus === 'BORROWED' ? 'viewer.borrowedFrom' : 'viewer.lentTo') }}</span>
+                  <span class="metadata-value-group">
+                    <span class="metadata-value">
+                      {{ book.ownershipPerson || ownershipText('viewer.someone') }}
+                      @if (book.ownershipSince) {
+                        &middot; {{ ownershipText('viewer.since', {date: formatLoanDate(book.ownershipSince)}) }}
+                      }
+                      @if (book.ownershipDueBack) {
+                        &middot; {{ ownershipText('viewer.dueBack', {date: formatLoanDate(book.ownershipDueBack)}) }}
+                      }
+                    </span>
+                    @if (isLoanOverdue(book)) {
+                      <app-tag size="3xs" variant="pill" color="red">{{ ownershipText('viewer.overdue') }}</app-tag>
+                    }
+                    @if (canManageOwnership$ | async) {
+                      <i class="pi pi-pencil edit-icon"
+                         [pTooltip]="ownershipText('viewer.editDetails')"
+                         tooltipPosition="bottom"
+                         (click)="editLoanDetails(book)"></i>
+                    }
+                  </span>
+                </div>
+              }
+            }
+
             @if (book?.koreaderProgress && book.koreaderProgress?.percentage != null) {
               <div class="metadata-item">
                 <span class="metadata-key">{{ t('koreaderProgressLabel') }}</span>

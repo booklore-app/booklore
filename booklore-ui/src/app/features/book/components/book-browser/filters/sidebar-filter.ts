@@ -133,6 +133,8 @@ export function doesBookMatchFilter(
       return filterValues.some(range => isRatingInRange(book.metadata?.hardcoverRating, range as string | number));
     case 'language':
       return filterValues.includes(book.metadata?.language);
+    case 'ownership':
+      return !!book.isPhysical && !!book.ownershipStatus && filterValues.includes(book.ownershipStatus);
     case 'pageCount':
       return filterValues.some(range => isPageCountInRange(book.metadata?.pageCount!, range as string | number));
     case 'mood':

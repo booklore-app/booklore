@@ -19,6 +19,12 @@
           {{ displayFormat }}
         </div>
       }
+      @if (getOwnershipPill(); as pill) {
+        <div class="ownership-pill-overlay" [ngClass]="'ownership-' + pill.status.toLowerCase()" [class.overdue]="pill.overdue">
+          <i [class]="ownershipIcons[pill.status]"></i>
+          {{ 'ownership.status.' + pill.status | transloco }}
+        </div>
+      }
       @if (!book.seriesCount && book.metadata?.seriesNumber != null) {
         <div class="series-number-overlay">
           #{{ book.metadata?.seriesNumber }}

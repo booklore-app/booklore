@@ -1,5 +1,6 @@
 import {Book, ReadStatus} from '../../../model/book.model';
 import {getBookPublishedYear} from './year-range';
+import {isOwnershipStatus, OWNERSHIP_LABELS, OWNERSHIP_STATUSES} from '../../../model/ownership';
 
 // ============================================================================
 // TYPES
@@ -22,7 +23,7 @@ export type FilterType =
   | 'shelfStatus' | 'tag' | 'publishedDate' | 'fileSize' | 'amazonRating'
   | 'goodreadsRating' | 'hardcoverRating' | 'language' | 'pageCount' | 'mood'
   | 'ageRating' | 'contentRating'
-  | 'narrator'
+  | 'narrator' | 'ownership'
   | 'comicCharacter' | 'comicTeam' | 'comicLocation' | 'comicCreator';
 
 export type SortMode = 'count' | 'sortIndex';
@@ -160,6 +161,7 @@ export const FILTER_LABELS: Readonly<Record<FilterType, string>> = {
   language: 'Language',
   pageCount: 'Page Count',
   mood: 'Mood',
+  ownership: 'Ownership',
   ageRating: 'Age Rating',
   contentRating: 'Content Rating',
   narrator: 'Narrator',
@@ -234,6 +236,12 @@ export const FILTER_EXTRACTORS: Readonly<Record<Exclude<FilterType, 'library'>, 
   language: (book) => extractSingleString(book.metadata?.language),
   pageCount: (book) => findInRange(book.metadata?.pageCount, PAGE_COUNT_RANGES),
   mood: (book) => extractStringsAsFilters(book.metadata?.moods),
+  ownership: (book) => {
+    const status = book.ownershipStatus;
+    if (!book.isPhysical || !isOwnershipStatus(status)) return [];
+    // Listed in the natural order, not by how many books each status has
+    return [{id: status, name: OWNERSHIP_LABELS[status], sortIndex: OWNERSHIP_STATUSES.indexOf(status)}];
+  },
   ageRating: (book) => findExactAgeRating(book.metadata?.ageRating),
   contentRating: (book) => {
     const rating = book.metadata?.contentRating;
@@ -286,6 +294,7 @@ export interface MissingValueConfig {
   appliesTo?: (book: Book) => boolean;
 }
 
+const isPhysicalBook = (book: Book): boolean => book.isPhysical === true;
 const isAudiobook = (book: Book): boolean => book.primaryFile?.bookType === 'AUDIOBOOK';
 const isComic = (book: Book): boolean => book.primaryFile?.bookType === 'CBX';
 
@@ -300,6 +309,7 @@ export const MISSING_VALUE_FILTERS: Readonly<Partial<Record<FilterType, MissingV
   publisher: {label: 'No Publisher'},
   tag: {label: 'No Tag'},
   mood: {label: 'No Mood'},
+  ownership: {label: 'No Ownership Status', appliesTo: isPhysicalBook},
   language: {label: 'No Language'},
   publishedDate: {label: 'No Year'},
   personalRating: {label: 'No Personal Rating'},
@@ -354,6 +364,7 @@ export const FILTER_LABEL_KEYS: Readonly<Record<FilterType, string>> = {
   language: 'book.filter.labels.language',
   pageCount: 'book.filter.labels.pageCount',
   mood: 'book.filter.labels.mood',
+  ownership: 'book.filter.labels.ownership',
   ageRating: 'book.filter.labels.ageRating',
   contentRating: 'book.filter.labels.contentRating',
   narrator: 'book.filter.labels.narrator',
@@ -418,6 +429,7 @@ export const FILTER_CONFIGS: Readonly<Record<Exclude<FilterType, 'library'>, Omi
   language: {label: 'Language', sortMode: 'count'},
   pageCount: {label: 'Page Count', sortMode: 'sortIndex', isNumericId: true},
   mood: {label: 'Mood', sortMode: 'count'},
+  ownership: {label: 'Ownership', sortMode: 'sortIndex'},
   ageRating: {label: 'Age Rating', sortMode: 'sortIndex', isNumericId: true},
   contentRating: {label: 'Content Rating', sortMode: 'count'},
   narrator: {label: 'Narrator', sortMode: 'count'},

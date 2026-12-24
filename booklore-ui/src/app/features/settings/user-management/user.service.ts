@@ -209,13 +209,13 @@ export type VisibleFilterType =
   | 'shelfStatus' | 'tag' | 'publishedDate' | 'fileSize' | 'amazonRating'
   | 'goodreadsRating' | 'hardcoverRating' | 'language' | 'pageCount' | 'mood'
   | 'ageRating' | 'contentRating'
-  | 'narrator'
+  | 'narrator' | 'ownership'
   | 'comicCharacter' | 'comicTeam' | 'comicLocation' | 'comicCreator';
 
 export const DEFAULT_VISIBLE_FILTERS: VisibleFilterType[] = [
   'author', 'category', 'series', 'bookType', 'readStatus',
   'personalRating', 'library', 'tag', 'ageRating', 'contentRating',
-  'matchScore', 'publisher', 'publishedDate', 'fileSize'
+  'matchScore', 'publisher', 'publishedDate', 'fileSize', 'ownership'
 ];
 
 // Translation key for each filter option — use book.filter.labels.<value>
@@ -224,7 +224,7 @@ export const ALL_FILTER_OPTION_VALUES: VisibleFilterType[] = [
   'personalRating', 'library', 'tag', 'ageRating', 'contentRating',
   'matchScore', 'publisher', 'publishedDate', 'fileSize', 'shelf',
   'shelfStatus', 'language', 'pageCount', 'mood', 'amazonRating',
-  'goodreadsRating', 'hardcoverRating', 'narrator',
+  'goodreadsRating', 'hardcoverRating', 'narrator', 'ownership',
   'comicCharacter', 'comicTeam', 'comicLocation', 'comicCreator'
 ];
 
@@ -248,6 +248,7 @@ export const ALL_FILTER_OPTIONS: { label: string; value: VisibleFilterType }[] =
   {label: 'Language', value: 'language'},
   {label: 'Page Count', value: 'pageCount'},
   {label: 'Mood', value: 'mood'},
+  {label: 'Ownership', value: 'ownership'},
   {label: 'Amazon Rating', value: 'amazonRating'},
   {label: 'Goodreads Rating', value: 'goodreadsRating'},
   {label: 'Hardcover Rating', value: 'hardcoverRating'},

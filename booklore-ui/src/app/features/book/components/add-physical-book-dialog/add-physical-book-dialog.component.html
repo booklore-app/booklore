@@ -36,6 +36,21 @@
         [style]="{'width': '100%'}"/>
     </div>
 
+    <div class="form-group">
+      <label for="ownership" class="form-label">
+        <i class="pi pi-bookmark label-icon"></i>
+        {{ ownershipLabel }}
+      </label>
+      <p-select
+        id="ownership"
+        [options]="ownershipOptions"
+        [(ngModel)]="ownershipStatus"
+        optionLabel="label"
+        optionValue="value"
+        [style]="{'width': '100%'}"/>
+      <small class="form-hint">{{ ownershipHint }}</small>
+    </div>
+
     <div class="gradient-divider"></div>
 
     <div class="top-section">

@@ -1,3 +1,4 @@
+import {OwnershipStatus} from './ownership';
 import {Shelf} from './shelf.model';
 import {CbxBackgroundColor, CbxFitMode, CbxPageSpread, CbxPageViewMode, CbxScrollMode, NewPdfReaderSetting} from '../../settings/user-management/user.service';
 import {BookReview} from '../components/book-reviews/book-review-service';
@@ -56,6 +57,10 @@ export interface Book extends FileInfo {
   alternativeFormats?: AdditionalFile[];
   supplementaryFiles?: AdditionalFile[];
   isPhysical?: boolean;
+  ownershipStatus?: OwnershipStatus | null;
+  ownershipPerson?: string | null;
+  ownershipSince?: string | null;
+  ownershipDueBack?: string | null;
 
   [key: string]: unknown;
 }
@@ -414,6 +419,7 @@ export interface CreatePhysicalBookRequest {
   pageCount?: number;
   categories?: string[];
   thumbnailUrl?: string;
+  ownershipStatus?: OwnershipStatus;
 }
 
 export interface BookStatusUpdateResponse {
