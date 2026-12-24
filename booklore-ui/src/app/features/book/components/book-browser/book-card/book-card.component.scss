@@ -462,3 +462,41 @@
 ::ng-deep .book-details-dialog .p-dialog-header {
   padding: 1rem 1.25rem !important;
 }
+
+// Where a physical book is, when it is not simply on the shelf
+.ownership-pill-overlay {
+  position: static;
+  margin: 0;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: #6b7280;
+  color: #fff;
+  font-size: 0.675rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  letter-spacing: 0.03em;
+  user-select: none;
+  pointer-events: none;
+  text-transform: uppercase;
+
+  i {
+    font-size: 0.6rem;
+  }
+
+  @media (max-width: 767px) {
+    font-size: 0.6rem;
+    padding: 1px 4px;
+  }
+
+  &.ownership-lent_out { background: #d97706; }
+  &.ownership-borrowed { background: #0284c7; }
+  &.ownership-wishlist { background: #9333ea; }
+  &.ownership-given_away { background: #6b7280; }
+  &.ownership-sold { background: #475569; }
+  &.ownership-lost { background: #dc2626; }
+  &.overdue { background: #dc2626; }
+}
