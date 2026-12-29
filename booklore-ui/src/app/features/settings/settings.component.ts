@@ -12,6 +12,7 @@ import {ReaderPreferences} from './reader-preferences/reader-preferences.compone
 import {FileNamingPatternComponent} from './file-naming-pattern/file-naming-pattern.component';
 import {TaskManagementComponent} from './task-management/task-management.component';
 import {AuditLogsComponent} from './audit-logs/audit-logs.component';
+import {BackupSettingsComponent} from './backup/backup-settings.component';
 import {OpdsSettings} from './opds-settings/opds-settings';
 import {MetadataSettingsComponent} from './metadata-settings/metadata-settings-component';
 import {DeviceSettingsComponent} from './device-settings/device-settings-component';
@@ -34,6 +35,7 @@ export enum SettingsTab {
   OpdsV2 = 'opds',
   Tasks = 'task',
   AuditLogs = 'audit-logs',
+  Backup = 'backup',
 }
 
 @Component({
@@ -57,6 +59,7 @@ export enum SettingsTab {
     LibraryMetadataSettingsComponent,
     TaskManagementComponent,
     AuditLogsComponent,
+    BackupSettingsComponent,
     EmailV2Component,
     TranslocoDirective
   ],

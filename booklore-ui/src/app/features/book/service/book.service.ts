@@ -1,3 +1,4 @@
+import {applyOwnershipUpdates, OwnershipChange, OwnershipUpdate} from '../model/ownership';
 import {inject, Injectable} from '@angular/core';
 import {first, Observable, of, throwError} from 'rxjs';
 import {HttpClient, HttpParams} from '@angular/common/http';
@@ -261,8 +262,30 @@ export class BookService {
     return this.http.patch<Book>(`${this.url}/${bookId}/physical`, null, {params: {physical}}).pipe(
       tap(updatedBook => {
         const currentState = this.bookStateService.getCurrentBookState();
-        const updatedBooks = (currentState.books || []).map(b => b.id === bookId ? {...b, isPhysical: physical} : b);
+        const updatedBooks = (currentState.books || []).map(b => b.id === bookId
+          ? {...b, isPhysical: physical, ownershipStatus: updatedBook.ownershipStatus ?? b.ownershipStatus}
+          : b);
         this.bookStateService.updateBookState({...currentState, books: updatedBooks});
+      })
+    );
+  }
+
+  /**
+   * Sets where physical books are: owned, lent out, borrowed, wished for, or gone. The status belongs to the
+   * book, so it is the same for every user. Books that are not physical are skipped by the server.
+   */
+  updateOwnership(bookIds: number[], change: OwnershipChange): Observable<OwnershipUpdate[]> {
+    const body = {
+      bookIds,
+      status: change.status,
+      person: change.person ?? null,
+      since: change.since ?? null,
+      dueBack: change.dueBack ?? null
+    };
+    return this.http.post<OwnershipUpdate[]>(`${this.url}/ownership`, body).pipe(
+      tap(updates => {
+        const currentState = this.bookStateService.getCurrentBookState();
+        this.bookStateService.updateBookState({...currentState, books: applyOwnershipUpdates(currentState.books || [], updates)});
       })
     );
   }

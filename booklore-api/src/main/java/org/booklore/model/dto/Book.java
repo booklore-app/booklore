@@ -4,8 +4,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 import lombok.Data;
 import org.booklore.model.dto.progress.*;
+import org.booklore.model.enums.OwnershipStatus;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
@@ -36,4 +38,8 @@ public class Book {
     private List<BookFile> alternativeFormats;
     private List<BookFile> supplementaryFiles;
     private Boolean isPhysical;
+    private OwnershipStatus ownershipStatus;
+    private String ownershipPerson;
+    private LocalDate ownershipSince;
+    private LocalDate ownershipDueBack;
 }

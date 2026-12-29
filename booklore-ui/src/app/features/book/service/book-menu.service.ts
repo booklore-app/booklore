@@ -5,12 +5,15 @@ import {BookMetadataManageService} from './book-metadata-manage.service';
 import {AGE_RATING_OPTIONS, CONTENT_RATING_LABELS, readStatusLabels} from '../components/book-browser/book-filter/book-filter.config';
 import {ReadStatus} from '../model/book.model';
 import {ResetProgressTypes} from '../../../shared/constants/reset-progress-type';
-import {finalize} from 'rxjs';
+import {finalize, take} from 'rxjs';
 import {LoadingService} from '../../../core/services/loading.service';
 import {User} from '../../settings/user-management/user.service';
 import {APIException} from '../../../shared/models/api-exception.model';
 import {HttpErrorResponse} from '@angular/common/http';
 import {TranslocoService} from '@jsverse/transloco';
+import {DialogLauncherService, DialogSize} from '../../../shared/services/dialog-launcher.service';
+import {OwnershipDetailsDialogComponent, OwnershipDetailsResult} from '../components/ownership-details-dialog/ownership-details-dialog.component';
+import {hasLoanDetails, OWNERSHIP_ICONS, OWNERSHIP_STATUSES, OwnershipChange, OwnershipStatus} from '../model/ownership';
 
 @Injectable({
   providedIn: 'root'
@@ -23,6 +26,7 @@ export class BookMenuService {
   bookMetadataManageService = inject(BookMetadataManageService);
   loadingService = inject(LoadingService);
   private readonly t = inject(TranslocoService);
+  private readonly dialogLauncherService = inject(DialogLauncherService);
 
   getMetadataMenuItems(
     autoFetchMetadata: () => void,
@@ -134,6 +138,18 @@ export class BookMenuService {
               }
             });
           }
+        }))
+      });
+    }
+
+    if (permissions?.canManageLibrary || permissions?.admin) {
+      items.push({
+        label: this.t.translate('ownership.label'),
+        icon: 'pi pi-bookmark',
+        items: OWNERSHIP_STATUSES.map(status => ({
+          label: this.t.translate('ownership.status.' + status),
+          icon: OWNERSHIP_ICONS[status],
+          command: () => this.updateOwnership(selectedBooks, status)
         }))
       });
     }
@@ -439,5 +455,74 @@ export class BookMenuService {
     }
 
     return items;
+  }
+  /** Lent and borrowed books ask who and when first; every other status is confirmed, like the read status. */
+  private updateOwnership(selectedBooks: Set<number>, status: OwnershipStatus): void {
+    const ids = Array.from(selectedBooks);
+    const label = this.t.translate('ownership.status.' + status);
+
+    if (hasLoanDetails(status)) {
+      const ref = this.dialogLauncherService.openDialog(OwnershipDetailsDialogComponent, {
+        header: this.t.translate(status === 'BORROWED' ? 'ownership.dialog.borrowedTitle' : 'ownership.dialog.lentTitle'),
+        styleClass: DialogSize.SM,
+        data: {status, bookCount: ids.length}
+      });
+      ref?.onClose.pipe(take(1)).subscribe((result?: OwnershipDetailsResult) => {
+        if (result) {
+          this.saveOwnership(ids, {status, ...result});
+        }
+      });
+      return;
+    }
+
+    this.confirmationService.confirm({
+      message: this.t.translate('ownership.menu.confirmMessage', {count: ids.length, status: label}),
+      header: this.t.translate('ownership.menu.confirmHeader'),
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: this.t.translate('common.yes'),
+      rejectLabel: this.t.translate('common.no'),
+      acceptButtonProps: {label: this.t.translate('common.yes'), severity: 'success'},
+      rejectButtonProps: {label: this.t.translate('common.no'), severity: 'secondary'},
+      accept: () => this.saveOwnership(ids, {status})
+    });
+  }
+
+  private saveOwnership(ids: number[], change: OwnershipChange): void {
+    const loader = this.loadingService.show(this.t.translate('ownership.menu.loading', {count: ids.length}));
+    this.bookService.updateOwnership(ids, change)
+      .pipe(finalize(() => this.loadingService.hide(loader)))
+      .subscribe({
+        next: updates => {
+          const skipped = ids.length - updates.length;
+          if (updates.length === 0) {
+            this.messageService.add({
+              severity: 'warn',
+              summary: this.t.translate('ownership.toast.updatedSummary'),
+              detail: this.t.translate('ownership.toast.nonePhysical'),
+              life: 4000
+            });
+            return;
+          }
+          const detail = this.t.translate('ownership.toast.updatedDetail', {
+            count: updates.length,
+            status: this.t.translate('ownership.status.' + change.status)
+          });
+          this.messageService.add({
+            severity: 'success',
+            summary: this.t.translate('ownership.toast.updatedSummary'),
+            detail: skipped > 0 ? `${detail} ${this.t.translate('ownership.toast.skippedDetail', {count: skipped})}` : detail,
+            life: skipped > 0 ? 4000 : 2000
+          });
+        },
+        error: (err: HttpErrorResponse) => {
+          const apiError = err.error as APIException;
+          this.messageService.add({
+            severity: 'error',
+            summary: this.t.translate('ownership.toast.failedSummary'),
+            detail: apiError?.message || this.t.translate('ownership.toast.failedDetail'),
+            life: 4000
+          });
+        }
+      });
   }
 }

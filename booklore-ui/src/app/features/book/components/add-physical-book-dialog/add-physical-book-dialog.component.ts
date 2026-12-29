@@ -13,9 +13,10 @@ import {BookMetadataService} from '../../service/book-metadata.service';
 import {LibraryService} from '../../service/library.service';
 import {Library} from '../../model/library.model';
 import {CreatePhysicalBookRequest} from '../../model/book.model';
+import {OWNERSHIP_STATUSES, OwnershipStatus} from '../../model/ownership';
 import {filter, take} from 'rxjs/operators';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {TranslocoDirective} from '@jsverse/transloco';
+import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
 
 @Component({
   selector: 'app-add-physical-book-dialog',
@@ -40,10 +41,20 @@ export class AddPhysicalBookDialogComponent implements OnInit {
   private bookService = inject(BookService);
   private bookMetadataService = inject(BookMetadataService);
   private libraryService = inject(LibraryService);
+  private transloco = inject(TranslocoService);
   private destroyRef = inject(DestroyRef);
 
   libraries: Library[] = [];
   selectedLibraryId: number | null = null;
+
+  // Where the new book is. Owned by default; Wishlist suits a book that is wanted but not yet in hand.
+  ownershipStatus: OwnershipStatus = 'OWNED';
+  readonly ownershipOptions = OWNERSHIP_STATUSES.map(status => ({
+    value: status,
+    label: this.transloco.translate('ownership.status.' + status)
+  }));
+  readonly ownershipLabel = this.transloco.translate('ownership.addBook.label');
+  readonly ownershipHint = this.transloco.translate('ownership.addBook.hint');
   title: string = '';
   isbn: string = '';
   authors: string[] = [];
@@ -183,7 +194,8 @@ export class AddPhysicalBookDialogComponent implements OnInit {
       language: this.language.trim() || undefined,
       pageCount: this.pageCount ?? undefined,
       categories: this.categories.length > 0 ? this.categories : undefined,
-      thumbnailUrl: this.coverUrl || undefined
+      thumbnailUrl: this.coverUrl || undefined,
+      ownershipStatus: this.ownershipStatus
     };
 
     this.bookService.createPhysicalBook(request).subscribe({

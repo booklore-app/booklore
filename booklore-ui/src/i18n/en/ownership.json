@@ -1,0 +1,57 @@
+{
+  "label": "Ownership",
+  "status": {
+    "OWNED": "Owned",
+    "LENT_OUT": "Lent out",
+    "BORROWED": "Borrowed",
+    "WISHLIST": "Wishlist",
+    "GIVEN_AWAY": "Given away",
+    "SOLD": "Sold",
+    "LOST": "Lost"
+  },
+  "notSet": "Not set",
+  "viewer": {
+    "change": "Change ownership",
+    "editDetails": "Edit loan details",
+    "lentTo": "Lent to",
+    "borrowedFrom": "Borrowed from",
+    "someone": "Not recorded",
+    "since": "since {{date}}",
+    "dueBack": "due back {{date}}",
+    "overdue": "Overdue"
+  },
+  "dialog": {
+    "lentTitle": "Lend this book",
+    "borrowedTitle": "Borrowed book",
+    "multiNote": "These details apply to all {{count}} selected physical books.",
+    "personLentLabel": "Lent to",
+    "personBorrowedLabel": "Borrowed from",
+    "personPlaceholder": "Name (optional)",
+    "sinceLentLabel": "Lent on",
+    "sinceBorrowedLabel": "Borrowed on",
+    "dueLabel": "Due back by (optional)",
+    "dueBeforeSince": "The due date cannot be before the start date.",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "toast": {
+    "updatedSummary": "Ownership updated",
+    "updatedDetail": "{{count}} book(s) set to {{status}}.",
+    "skippedDetail": "{{count}} selected book(s) are not physical and were skipped.",
+    "nonePhysical": "None of the selected books are physical, so nothing was changed.",
+    "failedSummary": "Could not update ownership",
+    "failedDetail": "The ownership status could not be saved. Please try again."
+  },
+  "addBook": {
+    "label": "Status",
+    "hint": "Choose Wishlist if you do not have it yet."
+  },
+  "filter": {
+    "noValue": "No Ownership Status"
+  },
+  "menu": {
+    "confirmHeader": "Update ownership",
+    "confirmMessage": "Set {{count}} book(s) to {{status}}? Only physical books are changed.",
+    "loading": "Updating ownership of {{count}} book(s)..."
+  }
+}

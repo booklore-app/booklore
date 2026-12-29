@@ -1,0 +1,47 @@
+{
+  "title": "Backup",
+  "description": "Keep a copy of everything Booklore stores, or move it to another instance.",
+  "export": {
+    "title": "Export a backup",
+    "description": "Download one file with your libraries, book details, shelves, users, settings, reading progress and cover images. Your book files are not included, so back those up separately.",
+    "sensitive": "The backup contains password hashes and access tokens. Keep it private and store it somewhere safe.",
+    "button": "Download backup",
+    "successTitle": "Backup downloaded",
+    "successDetail": "Saved as {{fileName}}.",
+    "failedTitle": "Export failed",
+    "failedDetail": "The backup could not be created. Check the server log for details."
+  },
+  "import": {
+    "title": "Restore a backup",
+    "description": "Load a backup that was exported from another Booklore instance.",
+    "warningTitle": "Read this first: restoring replaces everything on this instance",
+    "warningEmptyOnly": "Only restore into a fresh, empty instance. If this instance already has libraries or books, the restore is refused and nothing is changed.",
+    "warningReplaces": "All settings, shelves, reading progress and book details here are replaced by the ones in the backup.",
+    "warningLogin": "That includes user accounts. You will be logged out, and you sign in afterwards with an account from the backup, not the one you use now.",
+    "warningFiles": "Book files are not in the backup. Make sure the libraries point to folders that contain the same book files, in the same places, as on the original instance.",
+    "warningVersion": "The backup must come from the same or an older version of Booklore than this one.",
+    "warningRestart": "When it finishes, restart Booklore and log in again.",
+    "chooseFile": "Choose backup file",
+    "noFile": "No file chosen",
+    "confirmCheckbox": "I understand that this replaces everything on this instance.",
+    "button": "Restore backup",
+    "confirmHeader": "Restore this backup?",
+    "confirmMessage": "This replaces all accounts, settings and data on this instance with the contents of {{fileName}}. It cannot be undone.",
+    "confirmAccept": "Restore",
+    "confirmReject": "Cancel",
+    "uploading": "Uploading… {{percent}}%",
+    "restoring": "Restoring… this can take a minute. Please keep this page open.",
+    "failedTitle": "The restore did not go through.",
+    "nothingChanged": "Nothing was changed on this instance.",
+    "failedGeneric": "Something went wrong during the restore. Check the server log for details.",
+    "connectionLost": "The connection to the server was lost, so it is not known whether the restore finished. Check the server log and restart Booklore before trying again."
+  },
+  "result": {
+    "title": "Backup restored.",
+    "summary": "Loaded {{rows}} records from {{tables}} tables, and {{files}} image files.",
+    "nextTitle": "Next:",
+    "nextText": "Restart Booklore now, then log in with an account from the backup. Until you restart, some screens may show old information.",
+    "warningsTitle": "Notes from the restore",
+    "logOut": "Log out now"
+  }
+}

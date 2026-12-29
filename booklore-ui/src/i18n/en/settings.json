@@ -11,6 +11,7 @@
     "authentication": "OIDC",
     "tasks": "Tasks",
     "auditLogs": "Audit Logs",
+    "backup": "Backup",
     "opds": "OPDS",
     "devices": "Devices"
   }

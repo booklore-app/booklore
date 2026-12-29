@@ -1,0 +1,134 @@
+@use '../../../shared/styles/settings-shared' as settings;
+
+.main-container {
+  @include settings.settings-page-container;
+}
+
+@include settings.settings-page-header;
+
+.settings-title {
+  @include settings.settings-page-title;
+  margin-bottom: 0.75rem;
+}
+
+.settings-description {
+  @include settings.settings-page-description;
+}
+
+.settings-card {
+  @include settings.settings-card;
+  gap: 1rem;
+}
+
+.section-header {
+  @include settings.settings-section-header;
+}
+
+.section-title {
+  @include settings.settings-section-title;
+}
+
+.section-body {
+  @include settings.settings-section-body;
+  padding-left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.text {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+:host ::ng-deep .notice {
+  width: 100%;
+}
+
+.import-warning {
+  border: 1px solid var(--p-red-400);
+  background: color-mix(in srgb, var(--p-red-500) 10%, transparent);
+  border-radius: 8px;
+  padding: 0.9rem 1.1rem;
+
+  ul {
+    margin: 0.5rem 0 0;
+    padding-left: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    line-height: 1.45;
+    list-style: disc outside;
+  }
+}
+
+.import-warning-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  color: var(--p-red-400);
+}
+
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.file-input {
+  display: none;
+}
+
+.file-name {
+  word-break: break-all;
+
+  &.empty {
+    color: var(--p-text-muted-color);
+  }
+}
+
+.confirm-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.progress-label {
+  font-size: 0.9rem;
+  color: var(--p-text-muted-color);
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.result-warnings {
+  font-size: 0.9rem;
+
+  ul {
+    margin: 0.35rem 0 0;
+    padding-left: 1.25rem;
+    list-style: disc outside;
+  }
+}
+
+.result-warnings-title {
+  font-weight: 600;
+}

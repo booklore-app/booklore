@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.booklore.model.enums.OwnershipStatus;
 
 import java.util.List;
 
@@ -28,4 +29,7 @@ public class CreatePhysicalBookRequest {
     private Integer pageCount;
     private List<String> categories;
     private String thumbnailUrl;
+
+    /** Optional. A new physical book starts as owned unless this says otherwise, for example wishlist. */
+    private OwnershipStatus ownershipStatus;
 }

@@ -1,3 +1,4 @@
+import {isOverdue, OWNERSHIP_ICONS, OwnershipStatus} from '../../../model/ownership';
 import {ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, inject, Input, OnChanges, OnDestroy, OnInit, Output, SimpleChanges, ViewChild} from '@angular/core';
 import {TooltipModule} from "primeng/tooltip";
 import {AdditionalFile, Book, BookType, ReadStatus} from '../../../model/book.model';
@@ -848,6 +849,17 @@ export class BookCardComponent implements OnInit, OnChanges, OnDestroy {
     const parts = filePath.split('.');
     if (parts.length < 2) return null;
     return parts.pop()?.toUpperCase() || null;
+  }
+
+  readonly ownershipIcons = OWNERSHIP_ICONS;
+
+  /** A badge for physical books that are not simply on the shelf, so lent, lost or wished-for books stand out. */
+  getOwnershipPill(): { status: OwnershipStatus; overdue: boolean } | null {
+    const status = this.book?.ownershipStatus;
+    if (!this.book?.isPhysical || !status || status === 'OWNED') {
+      return null;
+    }
+    return {status, overdue: isOverdue(this.book)};
   }
 
   getDisplayFormat(): string | null {
