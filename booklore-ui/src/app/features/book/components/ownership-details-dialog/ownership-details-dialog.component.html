@@ -1,0 +1,52 @@
+<ng-container *transloco="let t; prefix: 'ownership.dialog'">
+  <div class="ownership-dialog">
+    @if (bookCount > 1) {
+      <p class="note">{{ t('multiNote', {count: bookCount}) }}</p>
+    }
+
+    <div class="field">
+      <label for="ownership-person">{{ isBorrowed ? t('personBorrowedLabel') : t('personLentLabel') }}</label>
+      <input
+        pInputText
+        id="ownership-person"
+        type="text"
+        [(ngModel)]="person"
+        [maxlength]="maxPersonLength"
+        [placeholder]="t('personPlaceholder')"
+        (keydown.enter)="save()"/>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="ownership-since">{{ isBorrowed ? t('sinceBorrowedLabel') : t('sinceLentLabel') }}</label>
+        <p-datepicker
+          inputId="ownership-since"
+          [(ngModel)]="since"
+          dateFormat="yy-mm-dd"
+          [showIcon]="true"
+          [showButtonBar]="true"
+          appendTo="body"/>
+      </div>
+      <div class="field">
+        <label for="ownership-due">{{ t('dueLabel') }}</label>
+        <p-datepicker
+          inputId="ownership-due"
+          [(ngModel)]="dueBack"
+          dateFormat="yy-mm-dd"
+          [showIcon]="true"
+          [showButtonBar]="true"
+          [minDate]="since ?? undefined"
+          appendTo="body"/>
+      </div>
+    </div>
+
+    @if (dateError) {
+      <p class="error" role="alert">{{ t('dueBeforeSince') }}</p>
+    }
+
+    <div class="actions">
+      <p-button [label]="t('cancel')" severity="secondary" [outlined]="true" (click)="cancel()"/>
+      <p-button [label]="t('save')" icon="pi pi-check" [disabled]="dateError" (click)="save()"/>
+    </div>
+  </div>
+</ng-container>

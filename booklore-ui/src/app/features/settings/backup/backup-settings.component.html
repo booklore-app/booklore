@@ -1,0 +1,148 @@
+<ng-container *transloco="let t; prefix: 'settingsBackup'">
+  <div class="main-container">
+    <div class="settings-header">
+      <h2 class="settings-title">
+        <i class="pi pi-database"></i>
+        {{ t('title') }}
+      </h2>
+      <p class="settings-description">{{ t('description') }}</p>
+    </div>
+
+    <div class="settings-card">
+      <div class="section-header">
+        <h3 class="section-title">
+          <i class="pi pi-download"></i>
+          {{ t('export.title') }}
+        </h3>
+      </div>
+      <div class="section-body">
+        <p class="text">{{ t('export.description') }}</p>
+        <p-message severity="warn" styleClass="notice">{{ t('export.sensitive') }}</p-message>
+        <div class="actions">
+          <p-button
+            [label]="t('export.button')"
+            icon="pi pi-download"
+            [loading]="exporting"
+            (click)="exportBackup()">
+          </p-button>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-card">
+      <div class="section-header">
+        <h3 class="section-title">
+          <i class="pi pi-upload"></i>
+          {{ t('import.title') }}
+        </h3>
+      </div>
+      <div class="section-body">
+        <p class="text">{{ t('import.description') }}</p>
+
+        @if (!result) {
+          <div class="import-warning" role="alert">
+            <div class="import-warning-title">
+              <i class="pi pi-exclamation-triangle"></i>
+              {{ t('import.warningTitle') }}
+            </div>
+            <ul>
+              <li>{{ t('import.warningEmptyOnly') }}</li>
+              <li>{{ t('import.warningReplaces') }}</li>
+              <li>{{ t('import.warningLogin') }}</li>
+              <li>{{ t('import.warningFiles') }}</li>
+              <li>{{ t('import.warningVersion') }}</li>
+              <li>{{ t('import.warningRestart') }}</li>
+            </ul>
+          </div>
+        }
+
+        @if (!result) {
+          <div class="file-row">
+            <input
+              #fileInput
+              type="file"
+              class="file-input"
+              accept=".zip,application/zip"
+              [disabled]="importing"
+              (change)="onFileSelected($event)"/>
+            <p-button
+              [label]="t('import.chooseFile')"
+              icon="pi pi-folder-open"
+              severity="secondary"
+              [disabled]="importing"
+              (click)="fileInput.click()">
+            </p-button>
+            <span class="file-name" [class.empty]="!selectedFile">
+              {{ selectedFile ? selectedFile.name : t('import.noFile') }}
+            </span>
+          </div>
+
+          <label class="confirm-row" for="backup-confirm">
+            <p-checkbox
+              inputId="backup-confirm"
+              [binary]="true"
+              [(ngModel)]="confirmed"
+              [disabled]="importing">
+            </p-checkbox>
+            <span>{{ t('import.confirmCheckbox') }}</span>
+          </label>
+
+          <div class="actions">
+            <p-button
+              [label]="t('import.button')"
+              icon="pi pi-upload"
+              severity="danger"
+              [disabled]="!canRestore()"
+              [loading]="importing"
+              (click)="restoreBackup()">
+            </p-button>
+          </div>
+        }
+
+        @if (importing) {
+          <div class="progress">
+            <div class="progress-label">
+              {{ phase === 'uploading' ? t('import.uploading', {percent: uploadPercent}) : t('import.restoring') }}
+            </div>
+            @if (phase === 'uploading') {
+              <p-progressbar [value]="uploadPercent" [showValue]="false"></p-progressbar>
+            } @else {
+              <p-progressbar mode="indeterminate"></p-progressbar>
+            }
+          </div>
+        }
+
+        @if (errorMessage) {
+          <p-message severity="error" styleClass="notice">
+            <strong>{{ t('import.failedTitle') }}</strong> {{ errorMessage }}@if (errorNothingChanged) { {{ t('import.nothingChanged') }}}
+          </p-message>
+        }
+
+        @if (result) {
+          <div class="result">
+            <p-message severity="success" styleClass="notice">
+              <strong>{{ t('result.title') }}</strong>
+              {{ t('result.summary', {tables: result.tables, rows: result.rows, files: result.files}) }}
+            </p-message>
+            <p-message severity="warn" styleClass="notice">
+              <strong>{{ t('result.nextTitle') }}</strong> {{ t('result.nextText') }}
+            </p-message>
+            @if (result.warnings.length) {
+              <div class="result-warnings">
+                <div class="result-warnings-title">{{ t('result.warningsTitle') }}</div>
+                <ul>
+                  @for (warning of result.warnings; track warning) {
+                    <li>{{ warning }}</li>
+                  }
+                </ul>
+              </div>
+            }
+            <div class="actions">
+              <p-button [label]="t('result.logOut')" icon="pi pi-sign-out" (click)="logOut()"></p-button>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</ng-container>
