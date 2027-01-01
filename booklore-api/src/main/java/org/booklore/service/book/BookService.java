@@ -132,9 +132,12 @@ public class BookService {
                 String like = "%" + q.toLowerCase() + "%";
                 var meta = root.join("metadata", jakarta.persistence.criteria.JoinType.LEFT);
                 var authorJoin = meta.join("authors", jakarta.persistence.criteria.JoinType.LEFT);
+                var fileJoin = root.join("bookFiles", jakarta.persistence.criteria.JoinType.LEFT);
                 predicates.add(cb.or(
                         cb.like(cb.lower(meta.get("title")), like),
-                        cb.like(cb.lower(authorJoin.get("name")), like)));
+                        cb.like(cb.lower(authorJoin.get("name")), like),
+                        cb.like(cb.lower(meta.get("seriesName")), like),
+                        cb.like(cb.lower(fileJoin.get("fileName")), like)));
                 query.distinct(true);
             }
             if (authorId != null) {
