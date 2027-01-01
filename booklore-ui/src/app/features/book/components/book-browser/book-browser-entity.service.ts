@@ -1,7 +1,9 @@
 import {Injectable, inject} from '@angular/core';
+import {HttpClient} from '@angular/common/http';
+import {API_CONFIG} from '../../../../core/config/api-config';
 import {ActivatedRoute} from '@angular/router';
-import {Observable, of, combineLatest} from 'rxjs';
-import {map, switchMap, take, catchError} from 'rxjs/operators';
+import {Observable, of, BehaviorSubject} from 'rxjs';
+import {map, switchMap, take, catchError, finalize} from 'rxjs/operators';
 import {Library} from '../../model/library.model';
 import {Shelf} from '../../model/shelf.model';
 import {Book} from '../../model/book.model';
@@ -12,8 +14,6 @@ import {BookService} from '../../service/book.service';
 import {ShelfService} from '../../service/shelf.service';
 import {SortService} from '../../service/sort.service';
 import {MagicShelf, MagicShelfService} from '../../../magic-shelf/service/magic-shelf.service';
-import {BookRuleEvaluatorService} from '../../../magic-shelf/service/book-rule-evaluator.service';
-import {GroupRule} from '../../../magic-shelf/component/magic-shelf-component';
 import {EntityType} from './book-browser.component';
 
 export interface EntityInfo {
@@ -28,16 +28,30 @@ export class BookBrowserEntityService {
   private shelfService = inject(ShelfService);
   private sortService = inject(SortService);
   private magicShelfService = inject(MagicShelfService);
-  private bookRuleEvaluatorService = inject(BookRuleEvaluatorService);
+  private http = inject(HttpClient);
+
+  /** Server-paged browser state: page 0 on entity change, appended pages on loadMore(). */
+  private browserState$ = new BehaviorSubject<BookState | null>(null);
+  private page = 0;
+  private total = 0;
+  private acc: Book[] = [];
+  private loadingMore = false;
+  private currentKind: EntityType | null = null;
+  private currentId: number | null = null;
+  private lastSortField = 'addedOn';
+  private lastSortDir = 'desc';
 
   getEntityInfoFromRoute(activatedRoute: ActivatedRoute): Observable<EntityInfo> {
     return activatedRoute.paramMap.pipe(
       map(params => {
+        const path = activatedRoute.snapshot.routeConfig?.path;
         const libraryId = Number(params.get('libraryId') || NaN);
         const shelfId = Number(params.get('shelfId') || NaN);
         const magicShelfId = Number(params.get('magicShelfId') || NaN);
 
-        if (!isNaN(libraryId)) {
+        if (path === 'unshelved-books') {
+          return {entityId: NaN, entityType: EntityType.UNSHELVED};
+        } else if (!isNaN(libraryId)) {
           return {entityId: libraryId, entityType: EntityType.LIBRARY};
         } else if (!isNaN(shelfId)) {
           return {entityId: shelfId, entityType: EntityType.SHELF};
@@ -68,33 +82,87 @@ export class BookBrowserEntityService {
     entityType: EntityType,
     sortOption: SortOption
   ): Observable<BookState> {
-    switch (entityType) {
-      case EntityType.LIBRARY:
-        return this.fetchBooks(book => book.libraryId === entityId, sortOption);
-      case EntityType.SHELF:
-        return this.fetchShelfBooks(entityId, sortOption);
-      case EntityType.MAGIC_SHELF:
-        return this.fetchMagicShelfBooks(entityId, sortOption);
-      case EntityType.ALL_BOOKS:
+    this.currentKind = entityType;
+    this.currentId = isNaN(entityId) ? null : entityId;
+    this.page = 0;
+    this.total = 0;
+    this.acc = [];
+    this.loadingMore = false;
+    this.lastSortField = this.normalizeSortField(sortOption?.field);
+    this.lastSortDir = sortOption?.direction === 'ASCENDING' ? 'asc' : 'desc';
+    this.fetchPage(0);
+    return this.browserState$.pipe(
+      map(state => {
+        if (!state) {
+          return {books: [], loaded: false, error: null} as BookState;
+        }
+        const sorted = this.sortService.applySort(state.books || [], sortOption);
+        return {...state, books: sorted};
+      })
+    );
+  }
+
+  /** Fetch the next server-side page for the current entity and append it. */
+  loadMore(): void {
+    if (this.loadingMore || !this.currentKind) {
+      return;
+    }
+    if (this.total > 0 && this.acc.length >= this.total) {
+      return;
+    }
+    this.fetchPage(this.page + 1);
+  }
+
+  private normalizeSortField(field: string | undefined): string {
+    switch (field) {
+      case 'title':
+        return 'title';
+      case 'author':
+        return 'author';
       default:
-        return this.fetchAllBooks(sortOption);
+        return 'addedOn';
     }
   }
 
-  fetchAllBooks(sortOption: SortOption): Observable<BookState> {
-    return this.bookService.bookState$.pipe(
-      map(bookState => this.processBookState(bookState, sortOption))
-    );
-  }
-
-  fetchUnshelvedBooks(sortOption: SortOption): Observable<BookState> {
-    return this.bookService.bookState$.pipe(
-      map(bookState => ({
-        ...bookState,
-        books: (bookState.books || []).filter(book => !book.shelves || book.shelves.length === 0)
-      })),
-      map(bookState => this.processBookState(bookState, sortOption))
-    );
+  private fetchPage(p: number): void {
+    this.loadingMore = true;
+    let obs: Observable<{items: Book[]; total: number}>;
+    if (this.currentKind === EntityType.MAGIC_SHELF && this.currentId != null) {
+      obs = this.http.get<{items: Book[]; total: number}>(
+        `${API_CONFIG.BASE_URL}/api/magic-shelves/${this.currentId}/books?page=${p}&size=200`
+      );
+    } else {
+      const params: Record<string, string> = {
+        page: String(p),
+        size: '200',
+        sort: this.lastSortField,
+        dir: this.lastSortDir
+      };
+      if (this.currentKind === EntityType.LIBRARY && this.currentId != null) {
+        params['libraryId'] = String(this.currentId);
+      }
+      if (this.currentKind === EntityType.SHELF && this.currentId != null) {
+        params['shelfId'] = String(this.currentId);
+      }
+      if (this.currentKind === EntityType.UNSHELVED) {
+        params['unshelved'] = 'true';
+      }
+      const q = this.bookService.getQuery();
+      if (q) {
+        params['q'] = q;
+      }
+      obs = this.http.get<{items: Book[]; total: number}>(`${API_CONFIG.BASE_URL}/api/v1/books`, {params});
+    }
+    obs.pipe(
+      catchError(() => of({items: [] as Book[], total: 0})),
+      finalize(() => (this.loadingMore = false))
+    ).subscribe(resp => {
+      this.total = resp.total;
+      const items = resp.items || [];
+      this.acc = p === 0 ? items : [...this.acc, ...items];
+      this.page = p;
+      this.browserState$.next({books: [...this.acc], loaded: true, error: null, total: this.total});
+    });
   }
 
   isLibrary(entity: Library | Shelf | MagicShelf): entity is Library {
@@ -141,49 +209,5 @@ export class BookBrowserEntityService {
         );
       })
     );
-  }
-
-  private fetchShelfBooks(shelfId: number, sortOption: SortOption): Observable<BookState> {
-    return this.fetchBooks(book => book.shelves?.some(s => s.id === shelfId) ?? false, sortOption);
-  }
-
-  private fetchMagicShelfBooks(magicShelfId: number, sortOption: SortOption): Observable<BookState> {
-    return combineLatest([
-      this.bookService.bookState$,
-      this.magicShelfService.getShelf(magicShelfId)
-    ]).pipe(
-      map(([bookState, magicShelf]) => {
-        if (!bookState.loaded || bookState.error || !magicShelf?.filterJson) {
-          return bookState;
-        }
-        const allBooks = bookState.books ?? [];
-        const filteredBooks = allBooks.filter(book =>
-          this.bookRuleEvaluatorService.evaluateGroup(book, JSON.parse(magicShelf.filterJson!) as GroupRule, allBooks)
-        );
-        const sortedBooks = this.sortService.applySort(filteredBooks ?? [], sortOption);
-        return {...bookState, books: sortedBooks};
-      })
-    );
-  }
-
-  private fetchBooks(bookFilter: (book: Book) => boolean, sortOption: SortOption): Observable<BookState> {
-    return this.bookService.bookState$.pipe(
-      map(bookState => {
-        if (bookState.loaded && !bookState.error) {
-          const filteredBooks = bookState.books?.filter(bookFilter) || [];
-          const sortedBooks = this.sortService.applySort(filteredBooks, sortOption);
-          return {...bookState, books: sortedBooks};
-        }
-        return bookState;
-      })
-    );
-  }
-
-  private processBookState(bookState: BookState, sortOption: SortOption): BookState {
-    if (bookState.loaded && !bookState.error) {
-      const sortedBooks = this.sortService.applySort(bookState.books || [], sortOption);
-      return {...bookState, books: sortedBooks};
-    }
-    return bookState;
   }
 }

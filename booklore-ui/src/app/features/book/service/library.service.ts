@@ -161,10 +161,27 @@ export class LibraryService {
     return this.libraryStateSubject.value.libraries || [];
   }
 
+  private bookCountsSubject = new BehaviorSubject<Record<number, number>>({});
+  bookCounts$ = this.bookCountsSubject.asObservable();
+  private bookCountsLoaded = false;
+
+  loadBookCounts(): void {
+    this.bookCountsLoaded = true;
+    this.http.get<Record<string, number>>(`${this.url}/book-counts`).subscribe({
+      next: counts => {
+        const normalized: Record<number, number> = {};
+        Object.keys(counts).forEach(k => normalized[Number(k)] = counts[k]);
+        this.bookCountsSubject.next(normalized);
+      },
+      error: () => { this.bookCountsLoaded = false; }
+    });
+  }
+
   getBookCount(libraryId: number): Observable<number> {
-    return this.bookService.bookState$.pipe(
-      map(state => (state.books || []).filter(b => b.libraryId === libraryId).length)
-    );
+    if (!this.bookCountsLoaded) {
+      this.loadBookCounts();
+    }
+    return this.bookCounts$.pipe(map(counts => counts[libraryId] ?? 0));
   }
 
   setLargeLibraryLoading(isLoading: boolean, expectedCount: number): void {

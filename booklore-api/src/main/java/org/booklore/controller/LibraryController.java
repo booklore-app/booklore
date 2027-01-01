@@ -6,6 +6,7 @@ import org.booklore.model.dto.Library;
 import org.booklore.model.dto.request.CreateLibraryRequest;
 import org.booklore.service.library.LibraryHealthService;
 import org.booklore.service.library.LibraryService;
+import org.booklore.service.book.BookQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -28,6 +29,14 @@ public class LibraryController {
 
     private final LibraryService libraryService;
     private final LibraryHealthService libraryHealthService;
+    private final BookQueryService bookQueryService;
+
+    @Operation(summary = "Get book counts per library", description = "Total number of books in each library, computed server-side.")
+    @ApiResponse(responseCode = "200", description = "Book counts returned successfully")
+    @GetMapping("/book-counts")
+    public ResponseEntity<Map<Long, Long>> getBookCountsByLibrary() {
+        return ResponseEntity.ok(bookQueryService.countBooksByLibrary());
+    }
 
     @Operation(summary = "Get all libraries", description = "Retrieve a list of all libraries.")
     @ApiResponse(responseCode = "200", description = "Libraries returned successfully")

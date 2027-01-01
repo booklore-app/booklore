@@ -104,7 +104,7 @@ export class AppMenuComponent implements OnInit {
               type: 'All Books',
               icon: 'pi pi-fw pi-book',
               routerLink: ['/all-books'],
-              bookCount$: of(bookState.books ? bookState.books.length : 0),
+              bookCount$: of(bookState.total ?? (bookState.books ? bookState.books.length : 0)),
             },
             {
               label: this.t.translate('layout.menu.series'),

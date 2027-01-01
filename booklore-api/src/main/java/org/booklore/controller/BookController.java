@@ -39,7 +39,9 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import org.springframework.core.io.Resource;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
+import org.booklore.model.dto.response.PageResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -63,13 +65,50 @@ public class BookController {
     private final PhysicalBookService physicalBookService;
     private final DuplicateDetectionService duplicateDetectionService;
 
-    @Operation(summary = "Get all books", description = "Retrieve a list of all books. Optionally include descriptions.")
-    @ApiResponse(responseCode = "200", description = "List of books returned successfully")
+    @Operation(summary = "Get books (paged)", description = "Retrieve a page of books with server-side sorting and filtering.")
+    @ApiResponse(responseCode = "200", description = "Page of books returned successfully")
     @GetMapping
-    public ResponseEntity<List<Book>> getBooks(
+    public ResponseEntity<PageResponse<Book>> getBooks(
             @Parameter(description = "Include book descriptions in the response")
-            @RequestParam(required = false, defaultValue = "false") boolean withDescription) {
-        return ResponseEntity.ok(bookService.getBookDTOs(withDescription));
+            @RequestParam(required = false, defaultValue = "false") boolean withDescription,
+            @Parameter(description = "Zero-based page index")
+            @RequestParam(required = false, defaultValue = "0") int page,
+            @Parameter(description = "Page size (max 500)")
+            @RequestParam(required = false, defaultValue = "200") int size,
+            @Parameter(description = "Sort field: addedOn | title | author")
+            @RequestParam(required = false, defaultValue = "addedOn") String sort,
+            @Parameter(description = "Sort direction: asc | desc")
+            @RequestParam(required = false, defaultValue = "desc") String dir,
+            @Parameter(description = "Search query on title/author")
+            @RequestParam(required = false) String q,
+            @Parameter(description = "Restrict to a single library")
+            @RequestParam(required = false) Long libraryId,
+            @Parameter(description = "Restrict to books of a single author")
+            @RequestParam(required = false) Long authorId,
+            @Parameter(description = "Only books with no shelf")
+            @RequestParam(required = false, defaultValue = "false") boolean unshelved,
+            @Parameter(description = "Restrict to a single shelf")
+            @RequestParam(required = false) Long shelfId) {
+        Page<Book> result = bookService.getBookDTOsPage(page, size, sort, dir, q, libraryId, withDescription, authorId, unshelved, shelfId);
+        return ResponseEntity.ok(new PageResponse<>(result.getContent(), result.getTotalElements(), page, size));
+    }
+
+    @Operation(summary = "Count unshelved books")
+    @GetMapping("/unshelved-count")
+    public ResponseEntity<Long> getUnshelvedCount() {
+        return ResponseEntity.ok(bookService.countUnshelvedBooks());
+    }
+
+    @Operation(summary = "Books currently being read (continue reading scroller, server-side)")
+    @GetMapping("/continue-reading")
+    public ResponseEntity<List<Book>> getContinueReading(@RequestParam(required = false, defaultValue = "20") int limit) {
+        return ResponseEntity.ok(bookService.getContinueBooks(limit, false));
+    }
+
+    @Operation(summary = "Audiobooks currently being listened to (continue listening scroller, server-side)")
+    @GetMapping("/continue-listening")
+    public ResponseEntity<List<Book>> getContinueListening(@RequestParam(required = false, defaultValue = "20") int limit) {
+        return ResponseEntity.ok(bookService.getContinueBooks(limit, true));
     }
 
     @Operation(summary = "Get a book by ID", description = "Retrieve details of a specific book by its ID.")

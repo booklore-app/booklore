@@ -32,6 +32,11 @@ import org.springframework.core.io.UrlResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,6 +74,7 @@ public class BookService {
     private final SidecarMetadataWriter sidecarMetadataWriter;
     private final FileStreamingService fileStreamingService;
     private final AuditService auditService;
+    private final org.booklore.service.MagicShelfRuleEvaluator magicShelfRuleEvaluator;
 
 
     public List<Book> getBookDTOs(boolean includeDescription) {
@@ -100,6 +106,141 @@ public class BookService {
         });
 
         return books;
+    }
+
+    public long countUnshelvedBooks() {
+        return bookQueryService.countUnshelvedBooks();
+    }
+
+    public Page<Book> getBookDTOsPage(int page, int size, String sort, String direction, String q, Long libraryId, boolean includeDescription, Long authorId, boolean unshelved, Long shelfId) {
+        BookLoreUser user = authenticationService.getAuthenticatedUser();
+        boolean isAdmin = user.getPermissions().isAdmin();
+
+        Set<Long> libraryIds = isAdmin ? null : getUserLibraryIds(user);
+        if (libraryId != null && (libraryIds == null || libraryIds.contains(libraryId))) {
+            libraryIds = Set.of(libraryId);
+        }
+        final Set<Long> scopedLibraryIds = libraryIds;
+
+        Specification<BookEntity> spec = (root, query, cb) -> {
+            List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.or(cb.isNull(root.get("deleted")), cb.isFalse(root.get("deleted"))));
+            if (scopedLibraryIds != null) {
+                predicates.add(root.get("library").get("id").in(scopedLibraryIds));
+            }
+            if (q != null && !q.isBlank()) {
+                String like = "%" + q.toLowerCase() + "%";
+                var meta = root.join("metadata", jakarta.persistence.criteria.JoinType.LEFT);
+                var authorJoin = meta.join("authors", jakarta.persistence.criteria.JoinType.LEFT);
+                predicates.add(cb.or(
+                        cb.like(cb.lower(meta.get("title")), like),
+                        cb.like(cb.lower(authorJoin.get("name")), like)));
+                query.distinct(true);
+            }
+            if (authorId != null) {
+                var authorMeta = root.join("metadata", jakarta.persistence.criteria.JoinType.LEFT);
+                var authorJoin2 = authorMeta.join("authors", jakarta.persistence.criteria.JoinType.LEFT);
+                predicates.add(cb.equal(authorJoin2.get("id"), authorId));
+                query.distinct(true);
+            }
+            if (unshelved) {
+                predicates.add(cb.isEmpty(root.get("shelves")));
+            }
+            if (shelfId != null) {
+                predicates.add(cb.equal(root.join("shelves").get("id"), shelfId));
+                query.distinct(true);
+            }
+            return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+
+        String property = switch (sort == null || sort.isBlank() ? "addedOn" : sort) {
+            case "title" -> "metadata.title";
+            case "author" -> "metadata.authors";
+            default -> "addedOn";
+        };
+        Sort.Direction dir = "asc".equalsIgnoreCase(direction) ? Sort.Direction.ASC : Sort.Direction.DESC;
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 500)), Sort.by(dir, property));
+
+        Page<Book> result = bookQueryService.getBooksPage(spec, pageable, includeDescription, user.getId());
+        enrichProgress(result.getContent(), user.getId());
+        return result;
+    }
+
+    /** The paged path maps entities straight to DTOs; add the per-user progress/read status the old list path used to provide. */
+    private void enrichProgress(List<Book> content, Long userId) {
+        if (content == null || content.isEmpty()) return;
+        Set<Long> ids = content.stream().map(Book::getId).collect(Collectors.toSet());
+        Map<Long, UserBookProgressEntity> progressMap = readingProgressService.fetchUserProgress(userId, ids);
+        Map<Long, UserBookFileProgressEntity> fileProgressMap = readingProgressService.fetchUserFileProgress(userId, ids);
+        content.forEach(book -> readingProgressService.enrichBookWithProgress(
+                book, progressMap.get(book.getId()), fileProgressMap.get(book.getId())));
+    }
+
+    /** Dashboard "continue reading" / "continue listening": server-side query over the user's active progress rows. */
+    public List<Book> getContinueBooks(int limit, boolean audioOnly) {
+        BookLoreUser user = authenticationService.getAuthenticatedUser();
+        int lim = Math.max(1, Math.min(limit, 100));
+        List<UserBookProgressEntity> rows = userBookProgressRepository.findActiveRecentlyRead(
+                user.getId(), PageRequest.of(0, Math.min(lim * 5 + 20, 500)));
+        if (rows.isEmpty()) return new ArrayList<>();
+        Set<Long> ids = rows.stream().map(p -> p.getBook().getId()).collect(Collectors.toSet());
+        List<BookEntity> entities = bookRepository.findAllWithMetadataByIds(ids);
+        List<Book> dtos = bookQueryService.mapEntitiesToDto(entities, false, user.getId());
+        enrichProgress(dtos, user.getId());
+        Set<Long> allowed = user.getPermissions().isAdmin() ? null : getUserLibraryIds(user);
+        java.util.Map<Long, Book> byId = new java.util.HashMap<>();
+        for (Book b : dtos) byId.put(b.getId(), b);
+        List<Book> result = new ArrayList<>();
+        for (UserBookProgressEntity p : rows) {
+            Book b = byId.get(p.getBook().getId());
+            if (b == null) continue;
+            if (allowed != null && b.getLibraryId() != null && !allowed.contains(b.getLibraryId())) continue;
+            boolean hasProgress = audioOnly
+                    ? b.getAudiobookProgress() != null
+                    : (b.getEpubProgress() != null || b.getPdfProgress() != null || b.getCbxProgress() != null
+                        || b.getKoreaderProgress() != null || b.getKoboProgress() != null);
+            if (!hasProgress) continue;
+            result.add(b);
+            if (result.size() >= lim) break;
+        }
+        return result;
+    }
+
+    private Specification<BookEntity> magicShelfScope(final Set<Long> libraryIds) {
+        return (root, query, cb) -> {
+            List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.or(cb.isNull(root.get("deleted")), cb.isFalse(root.get("deleted"))));
+            if (libraryIds != null) {
+                predicates.add(root.get("library").get("id").in(libraryIds));
+            }
+            return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+    }
+
+    public Page<Book> getMagicShelfBooksPage(String filterJson, int page, int size) {
+        BookLoreUser user = authenticationService.getAuthenticatedUser();
+        boolean isAdmin = user.getPermissions().isAdmin();
+        final Set<Long> libraryIds = isAdmin ? null : getUserLibraryIds(user);
+        Specification<BookEntity> spec = magicShelfScope(libraryIds)
+                .and(org.booklore.service.MagicShelfSpecifications.build(magicShelfRuleEvaluator.parse(filterJson)));
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 500)),
+                Sort.by(Sort.Direction.DESC, "addedOn"));
+        Page<Book> result = bookQueryService.getBooksPage(spec, pageable, false, user.getId());
+        enrichProgress(result.getContent(), user.getId());
+        return result;
+    }
+
+    public long countMagicShelfBooks(String filterJson) {
+        BookLoreUser user = authenticationService.getAuthenticatedUser();
+        boolean isAdmin = user.getPermissions().isAdmin();
+        final Set<Long> libraryIds = isAdmin ? null : getUserLibraryIds(user);
+        Specification<BookEntity> spec = magicShelfScope(libraryIds)
+                .and(org.booklore.service.MagicShelfSpecifications.build(magicShelfRuleEvaluator.parse(filterJson)));
+        return bookQueryService.countBySpec(spec);
+    }
+
+    public List<Object[]> getAllBookFilePaths() {
+        return bookRepository.findAllBookFilePaths();
     }
 
     private Set<Long> getUserLibraryIds(BookLoreUser user) {
