@@ -43,9 +43,10 @@ public class BookGroupingService {
 
         Map<BookEntity, List<LibraryFile>> filesToAttach = new LinkedHashMap<>();
         List<LibraryFile> unmatched = new ArrayList<>();
-        // 全量文件扫描时，每个新文件都会去查一次 "无文件的书"。
-        // 该查询对整张 book 表做 GROUP BY，25k 文件 × 全表聚合 = 卡死。
-        // 改成每次 rescan 只查一次，之后走内存匹配。
+        // During a full rescan every new file used to trigger one
+        // "books without files" lookup. That query GROUP BYs the whole book
+        // table: 25k files x full-table aggregation = effectively stalled.
+        // Now the query runs once per rescan and the rest is matched in memory.
         Map<Long, List<BookEntity>> filelessCache = new HashMap<>();
 
         for (LibraryFile file : newFiles) {
