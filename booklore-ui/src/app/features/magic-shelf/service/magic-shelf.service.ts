@@ -149,27 +149,29 @@ export class MagicShelfService {
     });
   }
 
-  getBookCount(shelfId: number): Observable<number> {
-    return this.getShelf(shelfId).pipe(
-      switchMap((shelf) => {
-        if (!shelf) return of(0);
-        let group: GroupRule;
-        try {
-          group = JSON.parse(shelf.filterJson);
-        } catch (e) {
-          console.error('Invalid filter JSON', e);
-          return of(0);
-        }
+  private bookCountsSubject = new BehaviorSubject<Record<number, number> | null>(null);
+  private bookCountsLoading = false;
 
-        return this.bookService.bookState$.pipe(
-          map((state) => {
-            const allBooks = state.books ?? [];
-            return allBooks.filter((book) =>
-              this.ruleEvaluatorService.evaluateGroup(book, group, allBooks)
-            ).length;
-          })
-        );
-      })
-    );
+  private loadBookCounts(): void {
+    if (this.bookCountsLoading || this.bookCountsSubject.value !== null) {
+      return;
+    }
+    this.bookCountsLoading = true;
+    this.http.get<Record<string, number>>(`${this.url}/counts`).subscribe({
+      next: (counts) => {
+        const normalized: Record<number, number> = {};
+        Object.keys(counts).forEach(k => normalized[Number(k)] = counts[k]);
+        this.bookCountsLoading = false;
+        this.bookCountsSubject.next(normalized);
+      },
+      error: () => {
+        this.bookCountsLoading = false;
+      }
+    });
+  }
+
+  getBookCount(shelfId: number): Observable<number> {
+    this.loadBookCounts();
+    return this.bookCountsSubject.pipe(map(counts => counts?.[shelfId] ?? 0));
   }
 }

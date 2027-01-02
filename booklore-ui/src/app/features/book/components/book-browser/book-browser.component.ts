@@ -1,10 +1,10 @@
-import {AfterViewInit, ChangeDetectorRef, Component, HostListener, inject, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import {AfterViewInit, ChangeDetectorRef, Component, ElementRef, HostListener, inject, OnDestroy, OnInit, ViewChild} from '@angular/core';
 import {ActivatedRoute, NavigationStart, Router} from '@angular/router';
 import {ConfirmationService, MenuItem, MessageService} from 'primeng/api';
 import {PageTitleService} from '../../../../shared/service/page-title.service';
 import {BookService} from '../../service/book.service';
 import {BookMetadataManageService} from '../../service/book-metadata-manage.service';
-import {debounceTime, filter, map, switchMap, takeUntil} from 'rxjs/operators';
+import {debounceTime, filter, map, switchMap, takeUntil, shareReplay} from 'rxjs/operators';
 import {BehaviorSubject, combineLatest, finalize, Observable, of, Subject, Subscription} from 'rxjs';
 import {DynamicDialogRef} from 'primeng/dynamicdialog';
 import {Library} from '../../model/library.model';
@@ -182,6 +182,8 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   bookFilterComponent!: BookFilterComponent;
   @ViewChild('scroll')
   virtualScroller: VirtualScrollerComponent | undefined;
+  @ViewChild('scroll', {read: ElementRef})
+  scrollHost: ElementRef<HTMLElement> | undefined;
 
   @HostListener('window:resize')
   onResize(): void {
@@ -306,6 +308,7 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     this.setupSearchTermSubscription();
     this.setupScrollPositionTracking();
     this.setupSelectionSubscription();
+    document.addEventListener('scroll', this.onScrollerScroll, true);
   }
 
   ngAfterViewInit(): void {
@@ -317,9 +320,24 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.searchDebounceHandle) {
+      clearTimeout(this.searchDebounceHandle);
+      this.searchDebounceHandle = null;
+    }
+    document.removeEventListener('scroll', this.onScrollerScroll, true);
     this.destroy$.next();
     this.destroy$.complete();
   }
+
+  private onScrollerScroll = (e: Event): void => {
+    const el = e.target as HTMLElement;
+    if (!el) {
+      return;
+    }
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 300) {
+      this.entityService.loadMore();
+    }
+  };
 
   private getScrollPositionKey(): string {
     const path = this.activatedRoute.snapshot.routeConfig?.path ?? '';
@@ -387,6 +405,7 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     this.activatedRoute.paramMap.subscribe(() => {
       this.searchTerm$.next('');
       this.bookTitle = '';
+      this.bookService.setQuery('');
       this.bookSelectionService.deselectAll();
       this.clearFilter();
     });
@@ -492,9 +511,19 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  private searchDebounceHandle: any = null;
+
   private setupSearchTermSubscription(): void {
     this.searchTerm$.subscribe(term => {
       this.hasSearchTerm = !!term && term.trim().length > 0;
+      // Trigger the server-side query from the same stream the local header filter uses.
+      if (this.searchDebounceHandle) {
+        clearTimeout(this.searchDebounceHandle);
+      }
+      this.searchDebounceHandle = setTimeout(() => {
+        this.searchDebounceHandle = null;
+        this.applySearchTermToServer(term);
+      }, 350);
     });
   }
 
@@ -614,30 +643,34 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     this.onMultiSortChange([sortOption]);
   }
 
+  @HostListener('window:scroll')
+  onWindowScroll(): void {
+    const doc = document.documentElement;
+    if (window.innerHeight + window.scrollY >= doc.scrollHeight - 800) {
+      this.entityService.loadMore();
+    }
+  }
+
   applySortCriteria(sortCriteria: SortOption[]): void {
     // Use first criterion for API call (backend doesn't support multi-sort)
     const primarySort = sortCriteria[0] ?? {field: 'addedOn', direction: 'DESCENDING', label: 'Added On'};
+    this.bookService.setSort(primarySort.field, primarySort.direction === 'ASCENDING' ? 'asc' : 'desc');
 
-    if (this.entityType === EntityType.ALL_BOOKS) {
-      this.bookState$ = this.entityService.fetchAllBooks(primarySort).pipe(
-        map(bookState => this.applyClientSideMultiSort(bookState, sortCriteria)),
-        switchMap(bookState => this.applyBookFilters(bookState))
-      );
-    } else if (this.entityType === EntityType.UNSHELVED) {
-      this.bookState$ = this.entityService.fetchUnshelvedBooks(primarySort).pipe(
-        map(bookState => this.applyClientSideMultiSort(bookState, sortCriteria)),
-        switchMap(bookState => this.applyBookFilters(bookState))
-      );
-    } else {
-      const routeParam$ = this.entityService.getEntityInfoFromRoute(this.activatedRoute);
-      this.bookState$ = routeParam$.pipe(
-        switchMap(({entityId, entityType}) =>
-          this.entityService.fetchBooksByEntity(entityId, entityType, primarySort)
-        ),
-        map(bookState => this.applyClientSideMultiSort(bookState, sortCriteria)),
-        switchMap(bookState => this.applyBookFilters(bookState))
-      );
-    }
+    // Every entity type (including all-books / unshelved) goes through the
+    // entity service's server-side pagination so scroll load-more appends
+    // to the same state the view displays.
+    const routeParam$ = this.entityService.getEntityInfoFromRoute(this.activatedRoute);
+    this.bookState$ = routeParam$.pipe(
+      switchMap(({entityId, entityType}) =>
+        this.entityService.fetchBooksByEntity(entityId, entityType, primarySort)
+      ),
+      map(bookState => this.applyClientSideMultiSort(bookState, sortCriteria)),
+      switchMap(bookState => this.applyBookFilters(bookState))
+    );
+
+    // bookState$ is subscribed from the template (async pipe) and from the component
+    // below — without sharing, each subscription fires the HTTP request again.
+    this.bookState$ = this.bookState$.pipe(shareReplay(1));
 
     if (this.bookStateSubscription) {
       this.bookStateSubscription.unsubscribe();
@@ -768,6 +801,19 @@ export class BookBrowserComponent implements OnInit, AfterViewInit, OnDestroy {
 
   onSearchTermChange(term: string): void {
     this.searchTerm$.next(term);
+  }
+
+  private applySearchTermToServer(term: string): void {
+    const q = (term || '').trim();
+    if (this.bookService.getQuery() === q) {
+      return;
+    }
+    this.bookService.setQuery(q);
+    if (this.entityType === EntityType.ALL_BOOKS || this.entityType === EntityType.UNSHELVED) {
+      this.bookService.refreshBooks();
+    }
+    // rebuild bookState$ so entity views (library etc.) re-fetch with the query
+    this.applySortCriteria(this.bookSorter.selectedSortCriteria ?? []);
   }
 
   clearSearch(): void {

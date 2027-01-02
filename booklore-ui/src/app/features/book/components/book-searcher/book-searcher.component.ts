@@ -1,10 +1,10 @@
 import {Component, ElementRef, HostListener, inject, OnDestroy, OnInit} from '@angular/core';
 import {BehaviorSubject, of, Subscription} from 'rxjs';
-import {catchError, debounceTime, distinctUntilChanged, switchMap, tap} from 'rxjs/operators';
+import {catchError, debounceTime, distinctUntilChanged, map, switchMap, tap} from 'rxjs/operators';
 import {Book} from '../../model/book.model';
 import {FormsModule} from '@angular/forms';
 import {InputTextModule} from 'primeng/inputtext';
-import {BookService} from '../../service/book.service';
+import {HttpClient} from '@angular/common/http';
 import {Button} from 'primeng/button';
 import {SlicePipe} from '@angular/common';
 import {Skeleton} from 'primeng/skeleton';
@@ -12,7 +12,7 @@ import {UrlHelperService} from '../../../../shared/service/url-helper.service';
 import {Router} from '@angular/router';
 import {IconField} from 'primeng/iconfield';
 import {InputIcon} from 'primeng/inputicon';
-import {HeaderFilter} from '../book-browser/filters/HeaderFilter';
+import {API_CONFIG} from '../../../../core/config/api-config';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
 
 @Component({
@@ -40,33 +40,36 @@ export class BookSearcherComponent implements OnInit, OnDestroy {
   #subscription!: Subscription;
   isSearchFocused = false;
 
-  private bookService = inject(BookService);
+  private http = inject(HttpClient);
   private router = inject(Router);
   protected urlHelper = inject(UrlHelperService);
   private readonly t = inject(TranslocoService);
   private elRef = inject(ElementRef);
-  private headerFilter = new HeaderFilter(
-    this.#searchSubject.pipe(debounceTime(200), distinctUntilChanged())
-  );
 
   ngOnInit(): void {
-    this.#subscription = this.bookService.bookState$.pipe(
-      tap(() => {
-        if (this.searchQuery.trim().length >= 2) {
-          this.isLoading = true;
-        }
+    // Full-library server-side search: the global bookState only holds the
+    // first page (200 books), so client-side filtering missed almost everything.
+    this.#subscription = this.#searchSubject.pipe(
+      debounceTime(300),
+      distinctUntilChanged(),
+      tap(term => {
+        this.isLoading = term.trim().length >= 2;
       }),
-      switchMap(bookState => this.headerFilter.filter(bookState)),
-      catchError(() => of({books: [], loaded: true, error: null}))
-    ).subscribe({
-      next: (filteredState) => {
-        this.isLoading = false;
-        this.activeIndex = -1;
-        const term = this.searchQuery.trim();
-        this.books = term.length >= 2
-          ? (filteredState.books || []).slice(0, 50)
-          : [];
-      }
+      switchMap(term => {
+        if (term.trim().length < 2) {
+          return of([]);
+        }
+        const params = {q: term.trim(), size: '50', sort: 'addedOn', dir: 'desc'};
+        return this.http.get<{items: Book[]}>(`${API_CONFIG.BASE_URL}/api/v1/books/paged`, {params}).pipe(
+          map(resp => resp.items || []),
+          catchError(() => of([] as Book[]))
+        );
+      }),
+      catchError(() => of([] as Book[]))
+    ).subscribe(books => {
+      this.isLoading = false;
+      this.activeIndex = -1;
+      this.books = books;
     });
   }
 

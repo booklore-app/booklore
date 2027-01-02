@@ -14,6 +14,13 @@ import {BookSocketService} from './book-socket.service';
 import {BookPatchService} from './book-patch.service';
 import {TranslocoService} from '@jsverse/transloco';
 
+interface PageResponse<T> {
+  items: T[];
+  total: number;
+  page: number;
+  size: number;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -31,6 +38,14 @@ export class BookService {
   private readonly t = inject(TranslocoService);
 
   private loading$: Observable<Book[]> | null = null;
+
+  private pageSize = 200;
+  private total = 0;
+  private sortField = 'addedOn';
+  private sortDir = 'desc';
+  private query = '';
+  private libraryId: number | null = null;
+  private loadingMore = false;
 
   constructor() {
     this.authService.token$.pipe(
@@ -72,12 +87,15 @@ export class BookService {
   }
 
   private fetchBooks(): Observable<Book[]> {
-    return this.http.get<Book[]>(this.url).pipe(
-      map(bookList => {
+    return this.getBooksPage(0).pipe(
+      map(page => {
+        this.total = page.total;
+        const bookList = page.items;
         this.bookStateService.updateBookState({
           books: bookList,
           loaded: true,
           error: null,
+          total: page.total
         });
         return bookList;
       }),
@@ -86,27 +104,98 @@ export class BookService {
         this.bookStateService.updateBookState({
           books: curr.books,
           loaded: true,
-          error: error.message,
+          error: error.message
         });
         throw error;
       })
     );
   }
 
-  refreshBooks(): void {
-    this.http.get<Book[]>(this.url).pipe(
-      tap(bookList => {
+  getBooksPage(page: number): Observable<PageResponse<Book>> {
+    let params = new HttpParams()
+      .set('page', page)
+      .set('size', this.pageSize)
+      .set('sort', this.sortField)
+      .set('dir', this.sortDir);
+    if (this.query) {
+      params = params.set('q', this.query);
+    }
+    if (this.libraryId !== null) {
+      params = params.set('libraryId', this.libraryId);
+    }
+    return this.http.get<PageResponse<Book>>(`${this.url}/paged`, {params});
+  }
+
+  getAuthorBooks(authorId: number): Observable<Book[]> {
+    const params = new HttpParams()
+      .set('page', 0)
+      .set('size', this.pageSize)
+      .set('sort', 'addedOn')
+      .set('dir', 'desc')
+      .set('authorId', String(authorId));
+    return this.http.get<PageResponse<Book>>(`${this.url}/paged`, {params}).pipe(map(p => p.items || []));
+  }
+
+  setSort(field: string, direction: string): void {
+    this.sortField = field || 'addedOn';
+    this.sortDir = direction === 'asc' ? 'asc' : 'desc';
+  }
+
+  setQuery(q: string): void {
+    this.query = q || '';
+  }
+
+  getQuery(): string {
+    return this.query;
+  }
+
+  setLibraryScope(libraryId: number | null): void {
+    this.libraryId = libraryId;
+  }
+
+  loadMoreBooks(): void {
+    const state = this.bookStateService.getCurrentBookState();
+    if (!state.loaded || state.error || !state.books || this.loadingMore) {
+      return;
+    }
+    if (state.books.length >= this.total) {
+      return;
+    }
+    this.loadingMore = true;
+    const nextPage = Math.floor(state.books.length / this.pageSize);
+    this.getBooksPage(nextPage).pipe(
+      finalize(() => (this.loadingMore = false))
+    ).subscribe({
+      next: page => {
+        const cur = this.bookStateService.getCurrentBookState();
+        this.total = page.total;
         this.bookStateService.updateBookState({
-          books: bookList,
+          books: [...(cur.books || []), ...page.items],
           loaded: true,
           error: null,
+          total: page.total
+        });
+      },
+      error: () => { /* keep already loaded pages */ }
+    });
+  }
+
+  refreshBooks(): void {
+    this.getBooksPage(0).pipe(
+      tap(page => {
+        this.total = page.total;
+        this.bookStateService.updateBookState({
+          books: page.items,
+          loaded: true,
+          error: null,
+          total: page.total
         });
       }),
       catchError(error => {
         this.bookStateService.updateBookState({
           books: null,
           loaded: true,
-          error: error.message,
+          error: error.message
         });
         return of(null);
       })
@@ -274,11 +363,20 @@ export class BookService {
       .getCurrentBookState()
       .books?.find(b => b.id === bookId);
 
-    if (!book) {
-      console.error('Book not found');
+    if (book) {
+      this.openBookForReading(book, reader, explicitBookType);
       return;
     }
 
+    // The book may come from a server-paged view (magic shelf, author, ...) that is
+    // not part of the global bookState page — fetch it on demand.
+    this.http.get<Book>(`${this.url}/${bookId}`).subscribe({
+      next: (fetched) => this.openBookForReading(fetched, reader, explicitBookType),
+      error: () => console.error('Book not found')
+    });
+  }
+
+  private openBookForReading(book: Book, reader?: 'epub-streaming', explicitBookType?: BookType): void {
     const bookType: BookType | undefined = explicitBookType ?? book.primaryFile?.bookType;
     const isAlternativeFormat = explicitBookType && explicitBookType !== book.primaryFile?.bookType;
 

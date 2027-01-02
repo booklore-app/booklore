@@ -8,9 +8,15 @@ import org.booklore.model.entity.BookEntity;
 import org.booklore.repository.BookRepository;
 import org.booklore.service.restriction.ContentRestrictionService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -25,6 +31,31 @@ public class BookQueryService {
     public List<Book> getAllBooks(boolean includeDescription) {
         List<BookEntity> books = bookRepository.findAllWithMetadata();
         return mapBooksToDto(books, includeDescription, null, !includeDescription);
+    }
+
+    public Page<Book> getBooksPage(Specification<BookEntity> specification, Pageable pageable,
+                                   boolean includeDescription, Long userId) {
+        Page<BookEntity> page = bookRepository.findAll(specification, pageable);
+        List<Book> books = mapBooksToDto(page.getContent(), includeDescription, userId, !includeDescription);
+        return new PageImpl<>(books, pageable, page.getTotalElements());
+    }
+
+    public long countBySpec(Specification<BookEntity> spec) {
+        return bookRepository.count(spec);
+    }
+
+    public long countUnshelvedBooks() {
+        return bookRepository.countUnshelvedBooks();
+    }
+
+    public Map<Long, Long> countBooksByLibrary() {
+        Map<Long, Long> counts = new HashMap<>();
+        for (Object[] row : bookRepository.countBooksByLibrary()) {
+            if (row[0] != null) {
+                counts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+            }
+        }
+        return counts;
     }
 
     public List<Book> getAllBooksByLibraryIds(Set<Long> libraryIds, boolean includeDescription, Long userId) {

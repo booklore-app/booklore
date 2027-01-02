@@ -22,6 +22,18 @@ public interface UserBookProgressRepository extends JpaRepository<UserBookProgre
 
     Optional<UserBookProgressEntity> findByUserIdAndBookId(Long userId, Long bookId);
 
+    @Query("""
+        SELECT ubp FROM UserBookProgressEntity ubp
+        WHERE ubp.user.id = :userId
+          AND ubp.lastReadTime IS NOT NULL
+          AND ubp.readStatus IN (org.booklore.model.enums.ReadStatus.READING,
+                                 org.booklore.model.enums.ReadStatus.RE_READING,
+                                 org.booklore.model.enums.ReadStatus.PAUSED)
+        ORDER BY ubp.lastReadTime DESC
+    """)
+    List<UserBookProgressEntity> findActiveRecentlyRead(@Param("userId") Long userId,
+            org.springframework.data.domain.Pageable pageable);
+
     List<UserBookProgressEntity> findByUserIdAndBookIdIn(Long userId, Set<Long> bookIds);
 
     @Query("""

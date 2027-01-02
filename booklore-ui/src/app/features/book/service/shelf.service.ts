@@ -104,23 +104,8 @@ export class ShelfService {
   }
 
   getBookCount(shelfId: number): Observable<number> {
-    return combineLatest([
-      this.shelfState$,
-      this.userService.userState$,
-      this.bookService.bookState$
-    ]).pipe(
-      map(([shelfState, userState, bookState]) => {
-        const shelf = shelfState.shelves?.find(s => s.id === shelfId);
-        if (!shelf) return 0;
-
-        const isOwner = userState.user?.id === shelf.userId;
-
-        if (isOwner) {
-          return (bookState.books || []).filter(b => b.shelves?.some(s => s.id === shelfId)).length;
-        } else {
-          return shelf.bookCount || 0;
-        }
-      })
+    return this.shelfState$.pipe(
+      map(shelfState => shelfState.shelves?.find(s => s.id === shelfId)?.bookCount ?? 0)
     );
   }
 
@@ -129,10 +114,6 @@ export class ShelfService {
   }
 
   getUnshelvedBookCount(): Observable<number> {
-    return this.bookService.bookState$.pipe(
-      map(state =>
-        (state.books || []).filter(b => !b.shelves || b.shelves.length === 0).length
-      )
-    );
+    return this.http.get<number>(`${API_CONFIG.BASE_URL}/api/v1/books/unshelved-count`);
   }
 }

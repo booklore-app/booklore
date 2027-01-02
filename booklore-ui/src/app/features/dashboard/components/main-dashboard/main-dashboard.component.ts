@@ -3,6 +3,8 @@ import {DynamicDialogRef} from 'primeng/dynamicdialog';
 import {LibraryService} from '../../../book/service/library.service';
 import {Observable} from 'rxjs';
 import {map, shareReplay, switchMap} from 'rxjs/operators';
+import {HttpClient} from '@angular/common/http';
+import {API_CONFIG} from '../../../../core/config/api-config';
 import {Button} from 'primeng/button';
 import {AsyncPipe} from '@angular/common';
 import {DashboardScrollerComponent} from '../dashboard-scroller/dashboard-scroller.component';
@@ -50,6 +52,7 @@ export class MainDashboardComponent implements OnInit {
   private sortService = inject(SortService);
   private pageTitle = inject(PageTitleService);
   private readonly t = inject(TranslocoService);
+  private readonly http = inject(HttpClient);
 
   bookState$ = this.bookService.bookState$;
   dashboardConfig$ = this.dashboardConfigService.config$;
@@ -75,39 +78,17 @@ export class MainDashboardComponent implements OnInit {
   }
 
   private getLastReadBooks(maxItems: number, sortBy?: string): Observable<Book[]> {
-    return this.bookService.bookState$.pipe(
-      map((state: BookState) => {
-        let books = (state.books || []).filter(book =>
-          book.lastReadTime &&
-          (book.readStatus === ReadStatus.READING || book.readStatus === ReadStatus.RE_READING || book.readStatus === ReadStatus.PAUSED) &&
-          this.hasEbookProgress(book)
-        );
-        books = books.sort((a, b) => {
-          const aTime = new Date(a.lastReadTime!).getTime();
-          const bTime = new Date(b.lastReadTime!).getTime();
-          return bTime - aTime;
-        });
-        return books.slice(0, maxItems);
-      })
-    );
+    // Server-side: the first page of bookState only holds 200 books, so a client-side
+    // filter misses everything read outside that page.
+    return this.http.get<Book[]>(`${API_CONFIG.BASE_URL}/api/v1/books/continue-reading`, {
+      params: {limit: String(maxItems || DEFAULT_MAX_ITEMS)}
+    });
   }
 
   private getLastListenedBooks(maxItems: number): Observable<Book[]> {
-    return this.bookService.bookState$.pipe(
-      map((state: BookState) => {
-        let books = (state.books || []).filter(book =>
-          book.lastReadTime &&
-          (book.readStatus === ReadStatus.READING || book.readStatus === ReadStatus.RE_READING || book.readStatus === ReadStatus.PAUSED) &&
-          book.audiobookProgress
-        );
-        books = books.sort((a, b) => {
-          const aTime = new Date(a.lastReadTime!).getTime();
-          const bTime = new Date(b.lastReadTime!).getTime();
-          return bTime - aTime;
-        });
-        return books.slice(0, maxItems);
-      })
-    );
+    return this.http.get<Book[]>(`${API_CONFIG.BASE_URL}/api/v1/books/continue-listening`, {
+      params: {limit: String(maxItems || DEFAULT_MAX_ITEMS)}
+    });
   }
 
   private hasEbookProgress(book: Book): boolean {

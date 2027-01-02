@@ -100,17 +100,7 @@ export class AuthorDetailComponent implements OnInit, AfterViewChecked {
     }
     this.loadAuthor(authorId);
 
-    this.authorBooks$ = this.bookService.bookState$.pipe(
-      filter(state => state.loaded && !!state.books),
-      map(state => {
-        const books = state.books || [];
-        const authorName = this.author?.name?.toLowerCase();
-        if (!authorName) return [];
-        return books.filter(b =>
-          b.metadata?.authors?.some(a => a.toLowerCase() === authorName)
-        );
-      })
-    );
+    this.authorBooks$ = this.bookService.getAuthorBooks(authorId);
   }
 
   ngAfterViewChecked(): void {
@@ -165,16 +155,7 @@ export class AuthorDetailComponent implements OnInit, AfterViewChecked {
         this.loading = false;
         this.pageTitle.setPageTitle(author.name);
 
-        this.authorBooks$ = this.bookService.bookState$.pipe(
-          filter(state => state.loaded && !!state.books),
-          map(state => {
-            const books = state.books || [];
-            const name = author.name.toLowerCase();
-            return books.filter(b =>
-              b.metadata?.authors?.some(a => a.toLowerCase() === name)
-            );
-          })
-        );
+        this.authorBooks$ = this.bookService.getAuthorBooks(authorId);
       },
       error: () => {
         this.loading = false;

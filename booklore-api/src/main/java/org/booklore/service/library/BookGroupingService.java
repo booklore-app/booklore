@@ -43,9 +43,14 @@ public class BookGroupingService {
 
         Map<BookEntity, List<LibraryFile>> filesToAttach = new LinkedHashMap<>();
         List<LibraryFile> unmatched = new ArrayList<>();
+        // During a full rescan every new file used to trigger one
+        // "books without files" lookup. That query GROUP BYs the whole book
+        // table: 25k files x full-table aggregation = effectively stalled.
+        // Now the query runs once per rescan and the rest is matched in memory.
+        Map<Long, List<BookEntity>> filelessCache = new HashMap<>();
 
         for (LibraryFile file : newFiles) {
-            BookEntity match = findMatchingBook(file, mode);
+            BookEntity match = findMatchingBook(file, mode, filelessCache);
             if (match != null) {
                 filesToAttach.computeIfAbsent(match, k -> new ArrayList<>()).add(file);
             } else {
@@ -144,10 +149,10 @@ public class BookGroupingService {
         return null;
     }
 
-    private BookEntity findMatchingBook(LibraryFile file, LibraryOrganizationMode mode) {
+    private BookEntity findMatchingBook(LibraryFile file, LibraryOrganizationMode mode, Map<Long, List<BookEntity>> filelessCache) {
         BookEntity filelessMatch = switch (mode) {
-            case BOOK_PER_FILE, BOOK_PER_FOLDER -> findExactFilelessMatch(file, file.getLibraryEntity());
-            case AUTO_DETECT -> findMatchingFilelessBook(file, file.getLibraryEntity());
+            case BOOK_PER_FILE, BOOK_PER_FOLDER -> findExactFilelessMatch(file, file.getLibraryEntity(), filelessCache);
+            case AUTO_DETECT -> findMatchingFilelessBook(file, file.getLibraryEntity(), filelessCache);
         };
         if (filelessMatch != null) {
             return filelessMatch;
@@ -183,8 +188,9 @@ public class BookGroupingService {
         };
     }
 
-    private BookEntity findExactFilelessMatch(LibraryFile file, LibraryEntity library) {
-        List<BookEntity> filelessBooks = bookRepository.findFilelessBooksByLibraryId(library.getId());
+    private BookEntity findExactFilelessMatch(LibraryFile file, LibraryEntity library, Map<Long, List<BookEntity>> filelessCache) {
+        List<BookEntity> filelessBooks = filelessCache.computeIfAbsent(library.getId(),
+                id -> bookRepository.findFilelessBooksByLibraryId(id));
         if (filelessBooks.isEmpty()) {
             return null;
         }
@@ -209,8 +215,9 @@ public class BookGroupingService {
         return null;
     }
 
-    private BookEntity findMatchingFilelessBook(LibraryFile file, LibraryEntity library) {
-        List<BookEntity> filelessBooks = bookRepository.findFilelessBooksByLibraryId(library.getId());
+    private BookEntity findMatchingFilelessBook(LibraryFile file, LibraryEntity library, Map<Long, List<BookEntity>> filelessCache) {
+        List<BookEntity> filelessBooks = filelessCache.computeIfAbsent(library.getId(),
+                id -> bookRepository.findFilelessBooksByLibraryId(id));
         if (filelessBooks.isEmpty()) {
             return null;
         }
