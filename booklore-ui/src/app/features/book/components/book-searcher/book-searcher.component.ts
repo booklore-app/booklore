@@ -60,7 +60,7 @@ export class BookSearcherComponent implements OnInit, OnDestroy {
           return of([]);
         }
         const params = {q: term.trim(), size: '50', sort: 'addedOn', dir: 'desc'};
-        return this.http.get<{items: Book[]}>(`${API_CONFIG.BASE_URL}/api/v1/books`, {params}).pipe(
+        return this.http.get<{items: Book[]}>(`${API_CONFIG.BASE_URL}/api/v1/books/paged`, {params}).pipe(
           map(resp => resp.items || []),
           catchError(() => of([] as Book[]))
         );

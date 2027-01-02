@@ -65,10 +65,19 @@ public class BookController {
     private final PhysicalBookService physicalBookService;
     private final DuplicateDetectionService duplicateDetectionService;
 
+    @Operation(summary = "Get all books", description = "Retrieve a list of all books. Optionally include descriptions.")
+    @ApiResponse(responseCode = "200", description = "List of books returned successfully")
+    @GetMapping
+    public ResponseEntity<List<Book>> getBooks(
+            @Parameter(description = "Include book descriptions in the response")
+            @RequestParam(required = false, defaultValue = "false") boolean withDescription) {
+        return ResponseEntity.ok(bookService.getBookDTOs(withDescription));
+    }
+
     @Operation(summary = "Get books (paged)", description = "Retrieve a page of books with server-side sorting and filtering.")
     @ApiResponse(responseCode = "200", description = "Page of books returned successfully")
-    @GetMapping
-    public ResponseEntity<PageResponse<Book>> getBooks(
+    @GetMapping("/paged")
+    public ResponseEntity<PageResponse<Book>> getBooksPaged(
             @Parameter(description = "Include book descriptions in the response")
             @RequestParam(required = false, defaultValue = "false") boolean withDescription,
             @Parameter(description = "Zero-based page index")
@@ -79,7 +88,7 @@ public class BookController {
             @RequestParam(required = false, defaultValue = "addedOn") String sort,
             @Parameter(description = "Sort direction: asc | desc")
             @RequestParam(required = false, defaultValue = "desc") String dir,
-            @Parameter(description = "Search query on title/author")
+            @Parameter(description = "Search query on title/author/series/file name")
             @RequestParam(required = false) String q,
             @Parameter(description = "Restrict to a single library")
             @RequestParam(required = false) Long libraryId,

@@ -151,7 +151,7 @@ export class BookBrowserEntityService {
       if (q) {
         params['q'] = q;
       }
-      obs = this.http.get<{items: Book[]; total: number}>(`${API_CONFIG.BASE_URL}/api/v1/books`, {params});
+      obs = this.http.get<{items: Book[]; total: number}>(`${API_CONFIG.BASE_URL}/api/v1/books/paged`, {params});
     }
     obs.pipe(
       catchError(() => of({items: [] as Book[], total: 0})),

@@ -123,7 +123,7 @@ export class BookService {
     if (this.libraryId !== null) {
       params = params.set('libraryId', this.libraryId);
     }
-    return this.http.get<PageResponse<Book>>(this.url, {params});
+    return this.http.get<PageResponse<Book>>(`${this.url}/paged`, {params});
   }
 
   getAuthorBooks(authorId: number): Observable<Book[]> {
@@ -133,7 +133,7 @@ export class BookService {
       .set('sort', 'addedOn')
       .set('dir', 'desc')
       .set('authorId', String(authorId));
-    return this.http.get<PageResponse<Book>>(this.url, {params}).pipe(map(p => p.items || []));
+    return this.http.get<PageResponse<Book>>(`${this.url}/paged`, {params}).pipe(map(p => p.items || []));
   }
 
   setSort(field: string, direction: string): void {
